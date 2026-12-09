@@ -1,0 +1,16 @@
+{
+  "description": "Stand, start, walk at 0.5 / 1.0 / 1.5 m/s, stop, turn, sideways, backwards, stop. No pushes.",
+  "duration": 32.0,
+  "commands": [
+    {"t": 0.0,  "cmd": [0.0, 0.0, 0.0], "label": "stand"},
+    {"t": 3.0,  "cmd": [0.5, 0.0, 0.0], "label": "start, walk 0.5 m/s"},
+    {"t": 8.0,  "cmd": [1.0, 0.0, 0.0], "label": "walk 1.0 m/s"},
+    {"t": 13.0, "cmd": [1.5, 0.0, 0.0], "label": "walk 1.5 m/s"},
+    {"t": 16.0, "cmd": [0.0, 0.0, 0.0], "label": "stop"},
+    {"t": 19.0, "cmd": [0.5, 0.0, 0.8], "label": "turn left while walking"},
+    {"t": 23.0, "cmd": [0.0, 0.4, 0.0], "label": "sideways left"},
+    {"t": 26.0, "cmd": [-0.5, 0.0, 0.0], "label": "backwards"},
+    {"t": 29.0, "cmd": [0.0, 0.0, 0.0], "label": "stop"}
+  ],
+  "pushes": []
+}

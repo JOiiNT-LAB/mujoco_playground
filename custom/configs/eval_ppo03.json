@@ -1,0 +1,16 @@
+{
+  "name": "ppo03",
+  "runs": {
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s0/*"
+    },
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s0/*"
+    },
+    "Brax PPO": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_fast/H2JoystickFlatTerrain-*",
+      "1": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_fast_s2/H2JoystickFlatTerrain-*"
+    }
+  },  
+  "notes": "Seed keys are indices, not the training seed: Brax PPO s0 was trained with train-jax-ppo --seed 1 (its default), the RL-X runs with --environment.seed=0. RL-X PPO (ppo_ppo03_s0) dropped on 2026-12-02: it collapsed on ppo03 (see RESEARCH_TODO.md)."
+}

@@ -1,0 +1,57 @@
+{
+  "description": "Standing still (zero command, gait clock frozen) and pushed from four directions with growing speed.",
+  "duration": 26.0,
+  "commands": [
+    {
+      "t": 0.0,
+      "cmd": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "label": "stand"
+    }
+  ],
+  "pushes": [
+    {
+      "t": 2.0,
+      "speed": 0.3,
+      "dir_deg": 180
+    },
+    {
+      "t": 5.0,
+      "speed": 0.3,
+      "dir_deg": 90
+    },
+    {
+      "t": 8.0,
+      "speed": 0.5,
+      "dir_deg": 0
+    },
+    {
+      "t": 11.0,
+      "speed": 0.5,
+      "dir_deg": -90
+    },
+    {
+      "t": 14.0,
+      "speed": 0.5,
+      "dir_deg": 180
+    },
+    {
+      "t": 17.0,
+      "speed": 0.8,
+      "dir_deg": 90
+    },
+    {
+      "t": 20.0,
+      "speed": 0.8,
+      "dir_deg": 0
+    },
+    {
+      "t": 23.0,
+      "speed": 0.8,
+      "dir_deg": 180
+    }
+  ]
+}

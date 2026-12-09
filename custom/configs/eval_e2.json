@@ -1,0 +1,38 @@
+{
+  "name": "e2",
+  "runs": {
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s2/*"
+    },
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s2/*"
+    },
+    "Brax PPO curriculum": {
+      "0": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_d2_stage1_nopenalty/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_d2_stage2_ppo03/H2JoystickFlatTerrain-*"
+      ],
+      "1": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_ppo_curr_s2_stage1/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_ppo_curr_s2_stage2/H2JoystickFlatTerrain-*"
+      ],
+      "2": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_ppo_curr_s3_stage1/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_ppo_curr_s3_stage2/H2JoystickFlatTerrain-*"
+      ]
+    },
+    "Brax PPO": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_fast/H2JoystickFlatTerrain-*",
+      "1": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_fast_s2/H2JoystickFlatTerrain-*"
+    }
+  },
+  "labels": {
+    "Brax PPO curriculum": "Brax PPO + curriculum",
+    "Brax PPO": "Brax PPO (E1, no curriculum)"
+  },
+  "notes": "E2 on ppo03, common 3 h wall-clock budget (report with --max_minutes 180). Seed keys are indices. FastSAC/FastTD3: key k = --environment.seed k (s0 = E1 runs, 400M). Brax PPO curriculum: train-jax-ppo --seed 1/2/3, 100M without action_rate/dof_acc/energy then full ppo03 resumed (key 0 = D2, stopped at ~166 min). Brax PPO: E1 same-reward baseline, --seed 1/2 (600M)."
+}

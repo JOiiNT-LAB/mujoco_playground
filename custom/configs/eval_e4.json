@@ -1,0 +1,31 @@
+{
+  "name": "e4",
+  "runs": {
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s2/*"
+    },
+    "FastSAC target entropy -29": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_e4a_tent-29_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_e4a_tent-29_s1/*"
+    },
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s2/*"
+    },
+    "FastTD3 noise max 0.1": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e4b_nmax0.1_s0/*"
+    },
+    "FastSAC half update ratio": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_e4c_utd0.5_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_e4c_utd0.5_s1/*"
+    }
+  },
+  "labels": {
+    "FastSAC": "FastSAC (E2, default)",
+    "FastTD3": "FastTD3 (E2, default)"
+  },
+  "notes": "E4: single-variable mechanism tests on ppo03 (E2 reward), seed 0, common 3 h budget (report with --max_minutes 180). References = E2 seeds 0-2 (same runs and keys as in eval_e2.json); E4 runs = seed key 0. FastSAC target entropy -29 (E2: 0); FastTD3 noise_std_max 0.1 (E2: 0.4)."
+}

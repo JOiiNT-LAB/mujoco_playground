@@ -125,6 +125,11 @@ _NUM_UPDATES_PER_BATCH = flags.DEFINE_integer(
 _DISCOUNTING = flags.DEFINE_float("discounting", 0.97, "Discounting")
 _LEARNING_RATE = flags.DEFINE_float("learning_rate", 5e-4, "Learning rate")
 _ENTROPY_COST = flags.DEFINE_float("entropy_cost", 5e-3, "Entropy cost")
+# Added 2026-12-03 (E2 probes): rsl_rl-style adaptive-KL learning rate (Brax >= 0.14). Only used when given.
+_LEARNING_RATE_SCHEDULE = flags.DEFINE_enum(
+    "learning_rate_schedule", "NONE", ["NONE", "ADAPTIVE_KL"],
+    "Learning rate schedule (ADAPTIVE_KL: lr x/÷1.5 when KL > 2x / < 0.5x desired_kl)")
+_DESIRED_KL = flags.DEFINE_float("desired_kl", 0.01, "Target KL for the ADAPTIVE_KL schedule")
 _NUM_ENVS = flags.DEFINE_integer("num_envs", 1024, "Number of environments")
 _NUM_EVAL_ENVS = flags.DEFINE_integer(
     "num_eval_envs", 128, "Number of evaluation environments"
@@ -259,6 +264,10 @@ def main(argv):
     ppo_params.learning_rate = _LEARNING_RATE.value
   if _ENTROPY_COST.present:
     ppo_params.entropy_cost = _ENTROPY_COST.value
+  if _LEARNING_RATE_SCHEDULE.present:
+    ppo_params.learning_rate_schedule = _LEARNING_RATE_SCHEDULE.value
+  if _DESIRED_KL.present:
+    ppo_params.desired_kl = _DESIRED_KL.value
   if _NUM_ENVS.present:
     ppo_params.num_envs = _NUM_ENVS.value
   if _NUM_EVAL_ENVS.present:

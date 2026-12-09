@@ -86,6 +86,8 @@ def default_config() -> config_dict.ConfigDict:
               feet_phase=1.0,
               # H2: foot tilt (sideways part of each foot's up axis); 0 = off.
               feet_orientation=0.0,
+              # H2: feet closer sideways than min_feet_distance [m]; 0 = off.
+              feet_distance=0.0,
               # Other rewards.
               alive=0.0,
               stand_still=-1.5,
@@ -104,6 +106,9 @@ def default_config() -> config_dict.ConfigDict:
           # (stance). 0.0 = G1 target: the foot rises and falls over the whole
           # cycle and touches the ground only at one instant.
           stance_ratio=0.0,
+          # H2: foot centres are 0.21 m apart sideways in the default pose and
+          # the feet touch below ~0.10 m (foot width 0.103 m).
+          min_feet_distance=0.16,
           base_height_target=0.5,
           # H2: G1's 500 N scaled for the ~2.2x heavier robot.
           max_contact_force=1100.0,
@@ -124,6 +129,9 @@ def default_config() -> config_dict.ConfigDict:
       ang_vel_yaw=[-1.0, 1.0],
       # H2: gait frequency range [Hz], sampled once per episode.
       gait_frequency=[1.25, 1.5],
+      # H2: hold the gait phase at the reset value while the command is zero,
+      # so the policy sees a constant phase and can stand still.
+      freeze_phase_at_zero_command=False,
       impl="warp",
       naconmax=8 * 8192,
       # H2: 31 joints (G1: 29).
@@ -448,11 +456,15 @@ class Joystick(h2_base.H2Env):
     phase_tp1 = state.info["phase"] + state.info["phase_dt"]
     state.info["phase"] = jp.fmod(phase_tp1 + jp.pi, 2 * jp.pi) - jp.pi
     # NOTE(kevin): Enable this to make the policy stand still at 0 command.
-    # state.info["phase"] = jp.where(
-    #     jp.linalg.norm(state.info["command"]) > 0.01,
-    #     state.info["phase"],
-    #     jp.ones(2) * jp.pi,
-    # )
+    # H2: optional (freeze_phase_at_zero_command). Frozen at the reset phases
+    # [0, pi] instead of G1's [pi, pi]: [pi, pi] puts both feet on the same
+    # phase, so after a zero command the feet_phase target would be a hop.
+    if self._config.freeze_phase_at_zero_command:
+      state.info["phase"] = jp.where(
+          jp.linalg.norm(state.info["command"]) > 0.01,
+          state.info["phase"],
+          jp.array([0.0, jp.pi]),
+      )
     state.info["last_last_act"] = state.info["last_act"]
     state.info["last_act"] = action
     state.info["rng"], cmd_rng = jax.random.split(state.info["rng"])
@@ -650,6 +662,7 @@ class Joystick(h2_base.H2Env):
             info["command"],
         ),
         "feet_orientation": self._cost_feet_orientation(data),
+        "feet_distance": self._cost_feet_distance(data),
         # Other rewards.
         "alive": self._reward_alive(),
         "termination": self._cost_termination(done),
@@ -878,6 +891,17 @@ class Joystick(h2_base.H2Env):
     up_l = mjx_env.get_sensor_data(self.mj_model, data, "left_foot_upvector")
     up_r = mjx_env.get_sensor_data(self.mj_model, data, "right_foot_upvector")
     return jp.sum(jp.square(up_l[:2])) + jp.sum(jp.square(up_r[:2]))
+
+  def _cost_feet_distance(self, data: mjx.Data) -> jax.Array:
+    # H2: sideways distance of the feet along the pelvis left axis (level part),
+    # negative when they cross. Cost = metres below min_feet_distance.
+    left_axis = data.site_xmat[self._pelvis_imu_site_id][:2, 1]
+    left_axis = left_axis / (jp.linalg.norm(left_axis) + 1e-6)
+    feet_xy = data.site_xpos[self._feet_site_id][:, :2]
+    distance = jp.dot(feet_xy[0] - feet_xy[1], left_axis)
+    return jp.clip(
+        self._config.reward_config.min_feet_distance - distance, min=0.0
+    )
 
   def sample_command(self, rng: jax.Array) -> jax.Array:
     rng1, rng2, rng3, rng4 = jax.random.split(rng, 4)

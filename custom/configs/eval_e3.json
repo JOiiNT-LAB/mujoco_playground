@@ -1,0 +1,24 @@
+{
+  "name": "e3",
+  "runs": {
+    "Brax PPO": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e3_ppo_nopen_s1/H2JoystickFlatTerrain-*",
+      "1": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e3_ppo_nopen_s2/H2JoystickFlatTerrain-*",
+      "2": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e3_ppo_nopen_s3/H2JoystickFlatTerrain-*"
+    },
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_nopen_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_nopen_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_nopen_s2/*"
+    },
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_nopen_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_nopen_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_nopen_s2/*"
+    }
+  },
+  "labels": {
+    "Brax PPO": "Brax PPO (no curriculum)"
+  },
+  "notes": "E3: reward ppo03 without action_rate/dof_acc/energy (configs/h2_ppo03_d2_nopenalty.json) for all algorithms, defaults as in E2, no curriculum, common 3 h wall-clock budget (report with --max_minutes 180). Seed keys are indices: FastSAC/FastTD3 key k = --environment.seed k; Brax PPO key k = --seed k+1."
+}

@@ -1,0 +1,9 @@
+{
+  "name": "d2",
+  "runs": {
+    "Brax PPO curriculum": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_d2_stage2_ppo03/H2JoystickFlatTerrain-*"
+    }
+  },
+  "notes": "D2: Brax PPO seed 1, 100M without action_rate/dof_acc/energy, then full ppo03 resumed (stage 2 folder). Stage 2 steps and minutes restart at 0: add 100M and ~59 min. Compare final results with results/eval_ppo03/final (E1)."
+}

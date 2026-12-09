@@ -7,10 +7,14 @@ Policies (--checkpoint):
   * Brax PPO: a checkpoint step folder, or a run's checkpoints/ folder (latest step).
   * TorchScript (.pt / .jit): input float32 [1, 103] raw observation, output [1, 29]
     action. Observation normalization must be part of the exported model.
-All actions are clipped to [-1, 1].
+  * RL-X (.model): a PPO, SAC, FastTD3 or FastSAC flax_full_jit checkpoint, e.g.
+    RL-X/experiments/runs/<project>/<exp>/<run>/models/latest.model. Needs rl_x installed.
+All actions are clipped to [-1, 1]. The policy name (--name, default built from the
+path) is shown at the top of the window and stored in the results file.
 
-Environment config: the env is built from the run's checkpoints/config.json when
-present, so ranges and scales match training. Flags take precedence over it.
+Environment config: the env is built from the run's config.json when present (Brax:
+checkpoints/config.json, RL-X: <run>/config.json), so ranges and scales match training.
+Flags take precedence over it.
 
 Episodes are reproducible: for a given --seed, episode k has the same start state,
 commands, pushes, observation noise and gait frequency for every policy and flag
@@ -39,11 +43,25 @@ import tempfile
 import time
 
 
-def parse_args():
+def build_parser():
   p = argparse.ArgumentParser(description=__doc__,
                               formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument("--checkpoint", required=True,
-                 help="Brax checkpoint step folder, a run's checkpoints/ folder, or a TorchScript file.")
+  p.add_argument("--checkpoint", default=None,
+                 help="Brax checkpoint step folder, a run's checkpoints/ folder, a TorchScript "
+                      "file, an RL-X .model file, or a run folder (Brax or RL-X; globs allowed, "
+                      "newest match; checkpoint chosen with --at).")
+  p.add_argument("--runs", default=None,
+                 help="Runs file of eval_compare.py (e.g. configs/eval_ppo03.json); use with --alg, "
+                      "--run_seed and --at instead of --checkpoint.")
+  p.add_argument("--alg", default=None, help="Algorithm name in --runs, e.g. 'Brax PPO'.")
+  p.add_argument("--run_seed", default=None, help="Seed key in --runs (default: the first one).")
+  p.add_argument("--at", default="final",
+                 help="Checkpoint of a run folder or --runs entry: 'final' (default), '<N>min' "
+                      "(closest to N minutes of training), '<N>M' (closest to N million env steps), "
+                      "or a snapshot label such as t0020min_0014M.")
+  p.add_argument("--name", default=None,
+                 help="Policy name shown at the top of the window and in the results. "
+                      "Default: built from the checkpoint path.")
   p.add_argument("--env_name", default="H2JoystickFlatTerrain")
   p.add_argument("--env_config", default=None,
                  help="Env config JSON. Default: config.json next to the checkpoint.")
@@ -77,12 +95,21 @@ def parse_args():
   p.add_argument("--no_auto_reset", action="store_true", help="GUI: wait for Enter after a fall.")
   p.add_argument("--seed", type=int, default=0)
   p.add_argument("--jax_gpu", action="store_true", help="Run a Brax policy on the GPU.")
-  return p.parse_args()
+  return p
 
 
-# JAX reads JAX_PLATFORMS at import time.
-ARGS = parse_args()
-if not ARGS.jax_gpu:
+def parse_args(argv=None):
+  p = build_parser()
+  args = p.parse_args(argv)
+  if not args.checkpoint and not (args.runs and args.alg):
+    p.error("give --checkpoint, or --runs with --alg")
+  return args
+
+
+# JAX reads JAX_PLATFORMS at import time. Imported as a module (h2_video.py), the caller builds
+# its own arguments with parse_args([...]) and the policies run on the CPU.
+ARGS = parse_args() if __name__ == "__main__" else None
+if ARGS is None or not ARGS.jax_gpu:
   os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
 
@@ -150,11 +177,76 @@ def torchscript_policy(path: epath.Path):
   return act
 
 
-def load_policy(path: str):
+RLX_ALGORITHMS = ("ppo.flax_full_jit", "sac.flax_full_jit", "fasttd3.flax_full_jit", "fastsac.flax_full_jit")
+
+
+def rlx_policy(path: epath.Path, env):
+  """Deterministic RL-X policy from a .model checkpoint. Returns (act, algorithm name).
+
+  The RL-X policies read the leading entries of privileged_state, which are exactly
+  the 103-value `state`, so they take this observation directly. The action is the
+  one RL-X evaluates with: the mean for PPO, tanh of the mean for SAC and FastSAC,
+  and the output for FastTD3. FastTD3, FastSAC, and PPO trained with
+  enable_observation_normalization use the observation statistics saved in the model.
+  FastSAC's tanh gain is 1: the RL-X H2 adapter declares the action space as [-1, 1]
+  (since 2026-12-01). SAC always, and PPO / FastTD3 with action_clipping_and_rescaling,
+  then map [-1, 1] to the policy joints' limits.
+  """
+  import importlib
+  import shutil
+  import orbax.checkpoint as ocp
+
+  with tempfile.TemporaryDirectory() as tmp:
+    shutil.unpack_archive(str(path), tmp, "zip")
+    cfg = json.loads((epath.Path(tmp) / "config_algorithm.json").read_text())
+    ckpt = jax.tree.map(jp.asarray, ocp.PyTreeCheckpointer().restore(tmp))
+  name = cfg["name"]
+  if name not in RLX_ALGORITHMS:
+    raise ValueError(f"Unsupported RL-X algorithm {name}, expected one of {RLX_ALGORITHMS}")
+
+  module = importlib.import_module(f"rl_x.algorithms.{name}.policy")
+  params = ckpt["policy"]["params"]
+  n_obs = params["params"]["Dense_0"]["kernel"].shape[0]
+  shape, indices = (len(env._policy_joint_ids),), jp.arange(n_obs)
+  if cfg.get("enable_observation_normalization", False):
+    norm = ckpt["observation_normalizer"]
+    mean = norm["running_mean"][..., :n_obs]
+    std = norm["running_std_dev"][..., :n_obs] + cfg["normalizer_epsilon"]
+  else:
+    mean, std = 0.0, 1.0
+  if name.startswith("ppo"):
+    net = module.Policy(shape, cfg["std_dev"], indices)
+    action_fn = lambda obs: net.apply(params, (obs - mean) / std)[0]  # noqa: E731
+  elif name.startswith("sac"):
+    net = module.Policy(shape, cfg["log_std_min"], cfg["log_std_max"], indices)
+    action_fn = lambda obs: jp.tanh(net.apply(params, obs)[0])  # noqa: E731
+  elif name.startswith("fastsac"):
+    net = module.Policy(shape, cfg["log_std_min"], cfg["log_std_max"], jp.ones(shape), indices)
+    action_fn = lambda obs: jp.tanh(net.apply(params, (obs - mean) / std)[0])  # noqa: E731
+  else:
+    net = module.Policy(shape, indices)
+    action_fn = lambda obs: net.apply(params, (obs - mean) / std)  # noqa: E731
+
+  if name.startswith("sac") or cfg.get("action_clipping_and_rescaling", False):
+    low, high = jp.asarray(env.mj_model.jnt_range[1:][env._policy_joint_ids].T)
+    fn = jax.jit(lambda obs: low + 0.5 * (jp.clip(action_fn(obs), -1, 1) + 1) * (high - low))
+  else:
+    fn = jax.jit(action_fn)
+
+  def act(obs: np.ndarray) -> np.ndarray:
+    return np.asarray(fn(jp.asarray(obs)[None])[0], dtype=np.float64)
+
+  return act, name
+
+
+def load_policy(path: str, env):
   """Returns (act, description), with act mapping an observation to an action in [-1, 1]."""
   path = epath.Path(path).resolve()
   if path.is_file() and path.suffix in (".pt", ".jit"):
     act, desc = torchscript_policy(path), f"TorchScript {path}"
+  elif path.is_file() and path.suffix == ".model":
+    act, name = rlx_policy(path, env)
+    desc = f"RL-X {name} {path}"
   else:
     if not (path / "ppo_network_config.json").exists():
       steps = sorted(p for p in path.iterdir() if p.is_dir() and p.name.isdigit())
@@ -163,6 +255,72 @@ def load_policy(path: str):
       path = steps[-1]
     act, desc = brax_policy(path), f"Brax PPO {path}"
   return (lambda obs: np.clip(act(obs), -1.0, 1.0)), desc
+
+
+def policy_label(checkpoint: str, desc: str) -> str:
+  """Short policy name, e.g. 'Brax PPO: ppo02_gait @ 202M' or 'RL-X fasttd3: rlx_fasttd3_200M'."""
+  if ARGS is not None and ARGS.name:
+    return ARGS.name
+  kind = desc.rsplit(" ", 1)[0].replace(".flax_full_jit", "")
+  p = epath.Path(checkpoint).resolve()
+  if p.is_dir() and not p.name.isdigit():  # a run's checkpoints/ folder: latest step
+    steps = sorted(c.name for c in p.iterdir() if c.is_dir() and c.name.isdigit())
+    p = p / steps[-1] if steps else p
+  if p.name.isdigit():  # Brax: logs/<experiment>/<run>/checkpoints/<step>
+    short = f"{p.parents[2].name} @ {int(p.name) / 1e6:.0f}M"
+  elif p.name == "latest.model" and p.parent.name == "models":  # RL-X: <experiment>/<run>/models/
+    short = f"{p.parents[2].name}/{p.parents[1].name}"
+  elif p.name == "latest.model":  # RL-X copy in its own folder, e.g. results/fasttd3_ppo02/
+    short = p.parent.name
+  else:
+    short = p.stem
+  return f"{kind}: {short}"
+
+
+# Run folders and runs files (same checkpoint discovery and timing as eval_compare.py)
+
+def select_checkpoint(checkpoints: list, at: str) -> dict:
+  import re
+  if at == "final":
+    return [c for c in checkpoints if c["final"]][-1]
+  m = re.fullmatch(r"([\d.]+)\s*(min|M)", at)
+  if m:
+    key, value = ("minutes", float(m[1])) if m[2] == "min" else ("steps", float(m[1]) * 1e6)
+    return min(checkpoints, key=lambda c: abs(c[key] - value))
+  match = [c for c in checkpoints if c["label"] == at]
+  if not match:
+    raise ValueError(f"--at {at}: no such checkpoint; labels: {[c['label'] for c in checkpoints]}")
+  return match[0]
+
+
+def resolve_checkpoint(args):
+  """Turns --runs/--alg/--run_seed/--at, or a run folder/glob in --checkpoint, into a checkpoint
+  path, and builds a default --name such as 'Brax PPO s0 @ 169 min, 310M'. Plain checkpoint
+  paths are left as they are."""
+  import glob
+  import eval_compare as ec
+  if args.runs:
+    spec = json.loads(epath.Path(args.runs).read_text())["runs"]
+    if args.alg not in spec:
+      raise ValueError(f"--alg {args.alg!r} not in {args.runs}: {list(spec)}")
+    seed = args.run_seed if args.run_seed is not None else next(iter(spec[args.alg]))
+    # The entry can be one run or a list of consecutive training stages (joined, see eval_compare).
+    checkpoints, prefix = ec.entry_checkpoints(spec[args.alg][seed]), f"{args.alg} s{seed}"
+  else:
+    matches = sorted(glob.glob(os.path.expanduser(args.checkpoint)), key=os.path.getmtime)
+    if not matches:
+      raise FileNotFoundError(f"No file or folder matches {args.checkpoint}")
+    path = epath.Path(matches[-1]).resolve()
+    is_run = (path / "checkpoints").is_dir() or (path / "models").is_dir() or (path / "snapshots").is_dir()
+    if not is_run:
+      args.checkpoint = str(path)
+      return
+    checkpoints, prefix = ec.find_checkpoints(ec.Path(str(path))), path.name
+  ckpt = select_checkpoint(checkpoints, args.at)
+  args.checkpoint = ckpt["path"]
+  if not args.name:
+    args.name = f"{prefix} @ {ckpt['minutes']:.0f} min, {ckpt['steps'] / 1e6:.0f}M"
+  print(f"checkpoint: {ckpt['path']} ({ckpt['minutes']:.0f} min, {ckpt['steps'] / 1e6:.0f}M steps)")
 
 
 # Environment config
@@ -183,8 +341,10 @@ def env_overrides(args) -> dict:
     return overrides
   path = args.env_config
   if path is None:
+    # Brax: checkpoints/config.json. RL-X: <run>/config.json, one level above models/latest.model.
     ck = epath.Path(args.checkpoint).resolve()
-    path = next((str(c) for c in (ck / "config.json", ck.parent / "config.json")
+    path = next((str(c) for c in (ck / "config.json", ck.parent / "config.json",
+                                  ck.parent.parent / "config.json")
                  if c.exists()), None)
   if path is None:
     print("env config: no config.json found, using the env defaults")
@@ -241,6 +401,7 @@ class H2Sim:
     self.noise_level = cfg.noise_config.level
     self.noise = cfg.noise_config.scales
     self.gait_range = tuple(cfg.gait_frequency)
+    self.freeze_phase = bool(cfg.get("freeze_phase_at_zero_command", False))
     self.cmd_low = np.array([cfg.lin_vel_x[0], cfg.lin_vel_y[0], cfg.ang_vel_yaw[0]])
     self.cmd_high = np.array([cfg.lin_vel_x[1], cfg.lin_vel_y[1], cfg.ang_vel_yaw[1]])
     self.push_mag_range = args.push_mag_range or list(cfg.push_config.magnitude_range)
@@ -381,6 +542,8 @@ class H2Sim:
     self.check_termination()
     self.target_rate_sq += np.sum(((action - self.last_act) * self.action_scale) ** 2)
     self.phase = np.fmod(self.phase + self.phase_dt + np.pi, 2 * np.pi) - np.pi
+    if self.freeze_phase and np.linalg.norm(self.command) <= 0.01:
+      self.phase = np.array([0.0, np.pi])  # freeze_phase_at_zero_command
     self.last_act = action
     self.steps += 1
 
@@ -476,7 +639,7 @@ def summarize(results: list) -> dict:
   )
 
 
-def run_headless(sim: H2Sim, n_episodes: int, policy_desc: str):
+def run_headless(sim: H2Sim, n_episodes: int, policy_desc: str, label: str):
   limit = sim.args.episode_sec or 20.0
   results = []
   for _ in range(n_episodes):
@@ -488,7 +651,7 @@ def run_headless(sim: H2Sim, n_episodes: int, policy_desc: str):
 
   s = summarize(results)
   print("\n" + "=" * 78)
-  print(f"policy: {policy_desc}")
+  print(f"policy: {label}\n        {policy_desc}")
   print(f"episodes {sim.args.start_episode}-{sim.episode}, {limit:.0f} s each, seed {sim.args.seed}, "
         f"auto pushes {sim.auto_push} ({sim.push_mag_range} m/s every {sim.push_interval_range} s)")
   print(f"falls: {s['falls']} ({100 * s['fall_rate']:.0f} %), within 2 s after a push: "
@@ -507,7 +670,7 @@ def run_headless(sim: H2Sim, n_episodes: int, policy_desc: str):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(dict(
         created=datetime.datetime.now().isoformat(timespec="seconds"),
-        policy=policy_desc, settings=vars(sim.args), summary=s, episodes=results,
+        name=label, policy=policy_desc, settings=vars(sim.args), summary=s, episodes=results,
     ), indent=2, default=float))
     print(f"results written to {out}")
 
@@ -594,7 +757,7 @@ def draw_push_arrow(scn: mujoco.MjvScene, sim: H2Sim):
   scn.ngeom = 1
 
 
-def run_gui(sim: H2Sim, policy_desc: str):
+def run_gui(sim: H2Sim, policy_desc: str, label: str):
   keys = Keys(sim)
   fig = make_figure()
   limit = sim.args.episode_sec
@@ -602,7 +765,7 @@ def run_gui(sim: H2Sim, policy_desc: str):
   fell_wall = None
   last_time = sim.d.time
   rtf = 1.0
-  print(f"policy: {policy_desc}")
+  print(f"policy: {label}\n        {policy_desc}")
 
   with mujoco.viewer.launch_passive(sim.m, sim.d, key_callback=keys,
                                     show_left_ui=False, show_right_ui=False) as viewer:
@@ -641,6 +804,10 @@ def run_gui(sim: H2Sim, policy_desc: str):
                 + (f"\nFELL: {sim.cause}" if sim.done else "")
                 + f"\ncommand  vx {sim.command[0]:+.2f}  vy {sim.command[1]:+.2f}  "
                   f"yaw {sim.command[2]:+.2f}"
+                + f"\n  range  vx {sim.cmd_low[0]:+.1f}..{sim.cmd_high[0]:+.1f}  "
+                  f"vy {sim.cmd_low[1]:+.1f}..{sim.cmd_high[1]:+.1f}  "
+                  f"yaw {sim.cmd_low[2]:+.1f}..{sim.cmd_high[2]:+.1f}"
+                + ("  (not enforced)" if sim.args.allow_ood else "")
                 + f"\nactual   vx {vel[0]:+.2f}  vy {vel[1]:+.2f}  yaw {vel[2]:+.2f}"
                 + f"\npelvis height {sim.d.qpos[2]:.2f} m   gait {sim.gait_freq:.2f} Hz"
                 + (" (outside training range)" if ood else "")
@@ -650,6 +817,7 @@ def run_gui(sim: H2Sim, policy_desc: str):
                 + f"\nlast push: {sim.last_push_info()}"
                 + f"\nspeed x{sim.args.speed:.2f}   real-time factor {rtf:.2f}")
       viewer.set_texts([
+          (mujoco.mjtFontScale.mjFONTSCALE_250, mujoco.mjtGridPos.mjGRID_TOP, label, ""),
           (mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT, *HELP),
           (mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPRIGHT, status, ""),
       ])
@@ -668,15 +836,17 @@ def run_gui(sim: H2Sim, policy_desc: str):
 
 
 def main():
-  policy, desc = load_policy(ARGS.checkpoint)
+  resolve_checkpoint(ARGS)
   env = registry.load(ARGS.env_name, config_overrides=env_overrides(ARGS))
+  policy, desc = load_policy(ARGS.checkpoint, env)
+  label = policy_label(ARGS.checkpoint, desc)
   sim = H2Sim(env, policy, ARGS)
   out = policy(np.zeros(103, dtype=np.float32))
   assert out.shape == (len(sim.pid),), f"policy outputs {out.shape}, expected {len(sim.pid)}"
   if ARGS.headless:
-    run_headless(sim, ARGS.headless, desc)
+    run_headless(sim, ARGS.headless, desc, label)
   else:
-    run_gui(sim, desc)
+    run_gui(sim, desc, label)
 
 
 if __name__ == "__main__":

@@ -6,5 +6,5 @@
   "reward_config.scales.action_rate": -0.1,
   "reward_config.scales.dof_acc": -1e-6,
   "reward_config.scales.energy": -0.0005,
-  "push_config.magnitude_range": [0.1, 1.0]
+  "push_config.magnitude_range": [0.1, 1.5]
 }

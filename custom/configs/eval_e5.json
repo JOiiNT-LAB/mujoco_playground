@@ -1,0 +1,27 @@
+{
+  "name": "e5",
+  "runs": {
+    "Brax PPO curriculum": {
+      "0": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s1_stage1/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s1_stage2/H2JoystickFlatTerrain-*"
+      ],
+      "1": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s2_stage1/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s2_stage2/H2JoystickFlatTerrain-*"
+      ]
+    },
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s1/*"
+    },
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s1/*"
+    }
+  },
+  "labels": {
+    "Brax PPO curriculum": "Brax PPO + curriculum (200M)"
+  },
+  "notes": "E5: ppo03 with pose scale -1.0 instead of -0.2 (configs/h2_ppo03_pose5.json) for all algorithms, defaults as in E2, common 3 h wall-clock budget (report with --max_minutes 180). Brax PPO: curriculum, stage 1 = E3 reward + pose x5 (configs/h2_ppo03_pose5_nopenalty.json) for 200M, then the full E5 reward resumed (E2 switched at 100M). Seed keys are indices: FastSAC/FastTD3 key k = --environment.seed k; Brax PPO key k = --seed k+1."
+}

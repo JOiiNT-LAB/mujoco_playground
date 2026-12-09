@@ -1,0 +1,18 @@
+{
+  "name": "e2_probes",
+  "runs": {
+    "Brax PPO": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_fast/H2JoystickFlatTerrain-*"
+    },
+    "Brax PPO no penalties": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/ppo03_d2_stage1_nopenalty/H2JoystickFlatTerrain-*"
+    },
+    "Brax PPO ent0.01": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_probe_ent0.01_s1/H2JoystickFlatTerrain-*"
+    },
+    "Brax PPO ent0.01_akl": {
+      "0": "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e2_probe_ent0.01_akl_s1/H2JoystickFlatTerrain-*"
+    }
+  },
+  "notes": "E2 probes on ppo03, Brax PPO, training seed 1 for all. 'Brax PPO' = E1 s0 (entropy 0.005); 'Brax PPO no penalties' = D2 stage 1 (trained without action_rate/dof_acc/energy, evaluated on the same metrics)."
+}
