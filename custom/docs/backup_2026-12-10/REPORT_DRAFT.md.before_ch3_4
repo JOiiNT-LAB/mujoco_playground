@@ -1,0 +1,56 @@
+
+
+## Environment, task and reward
+
+Our objective 
+
+### 3. Environment and reward
+- **H2 in MuJoCo Playground (MJX):** model source, 29 actuated joints, PD control at 50 Hz, termination conditions.
+  It is an H2 port of the Playground G1 joystick task (`_src/locomotion/h2/{joystick,model}.md`).
+  - Robot: menagerie fork, feet-only collisions; head held at the keyframe pose.
+  - Per-joint action scale 0.25 × effort/kp, foot sites at the sole, orientation target [0, 0, 1].
+  - A rough-terrain scene also exists.
+- **Observations:** actor 103-D (noisy proprioception, command, last action, gait phase). The critic is privileged
+  (asymmetric actor-critic for all methods).
+- **Actions:** a ∈ [-1, 1] maps to the PD target default + a·s_j.
+- **Commands and perturbations:** velocity commands, random pushes 0.1-2.0 m/s, observation noise, no domain
+  randomisation.
+- **Reward development with Brax PPO** (one paragraph plus F2):
+  - ppo01: Playground defaults;
+  - ppo02: gait terms;
+  - ppo03: feet orientation and distance, stance ratio, foot height, plus the effort terms action_rate, dof_acc
+    and energy.
+  - Frozen at ppo03 for all comparisons. Video: no heel kicking, more natural walk vs ppo01.
+
+## Fair comparison protocol
+
+    Our objective 
+
+### 4. Fair comparison protocol
+- **Matched** (T2):
+  - environment, config and wrapper;
+  - observations and asymmetric critic;
+  - action interface (FastSAC action-scale bug fixed);
+  - observation normalisation for all;
+  - actor size 512-256-128;
+  - discount 0.97;
+  - one GPU (RTX 5070), one job at a time;
+  - wall-clock budget including compilation (3 h), with env steps reported;
+  - snapshot cadence;
+  - 2-3 seeds.
+- **Not matched, stated as such:**
+  - hyperparameters are each method's published defaults (no tuning on H2);
+  - critic architectures are inherent to each method;
+  - FastTD3's replay buffer is reduced (GPU memory);
+  - timeout handling differs between frameworks;
+  - PPO's penalty curriculum (E2 onwards) is a PPO-only fix.
+- **Evaluation:** deterministic policies; identical seeded episodes; 100 episodes per condition (no push, training
+  pushes, fixed 1.0 m/s push, observation noise).
+  - Metrics:
+    - time and env steps to the threshold (≤ 5 % falls, vx error ≤ 0.35 m/s);
+    - fall rate under pushes;
+    - mean power;
+    - jerk (rms joint-target change);
+    - posture cost;
+    - videos for qualitative gait.
+  - Training returns are not used for comparison.

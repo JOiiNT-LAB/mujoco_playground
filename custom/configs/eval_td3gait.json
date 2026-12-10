@@ -1,0 +1,28 @@
+{
+  "name": "td3gait",
+  "runs": {
+    "FastTD3": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_ppo03_s2/*"
+    },
+    "FastTD3 pose x5 (E5)": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s1/*"
+    },
+    "FastSAC": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_ppo03_s2/*"
+    },
+    "FastTD3 pose x12.5 (E5a)": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e5a_pose12_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e5a_pose12_s1/*"
+    }
+  },
+  "labels": {
+    "FastTD3": "FastTD3 (E2, pose -0.2)",
+    "FastSAC": "FastSAC (E2, reference)"
+  },
+  "notes": "FastTD3 gait: E5a = ppo03 with pose -2.5 (reward side), E4d = E2 reward with smoothing_epsilon 0.2 (algorithm side); 3 h budget (report with --max_minutes 180); key k = --environment.seed k."
+}
