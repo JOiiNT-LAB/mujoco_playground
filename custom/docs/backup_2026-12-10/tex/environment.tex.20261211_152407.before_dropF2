@@ -1,0 +1,128 @@
+% !TEX root = ../main.tex
+\label{Sec:3}
+Our objective is to compare on-policy and off-policy RL algorithms on a task that is representative of state-of-the-art humanoid locomotion work: velocity-commanded (``joystick'') walking of a full-size humanoid with many actuated degrees of freedom, trained in a massively parallel GPU simulator. This section describes the robot model used in simulation, the joystick task, the observation and action spaces, and the reward we selected. All of these are shared by every algorithm to make the comparison as fair as possible.
+
+\subsection{The Unitree H2 in MuJoCo Playground}\label{sec:h2}
+
+We use the Unitree H2~\cite{unitree_h2}, a 1.8 m humanoid with a mass of around 75 kg and 31 actuated joints. We chose it because it is available in our lab, which makes a later sim-to-real transfer possible. As simulation environment we use MuJoCo Playground~\cite{zakka2025mujocoplayground}, a recent RL framework built on top of MuJoCo MJX~\cite{todorov2012mujoco,mujoco_mjx}, which provides robot models and tasks for training RL policies with massively parallel GPU simulation. It natively includes joystick locomotion tasks for the smaller Unitree G1 and Booster T1 humanoids, but not for the recently released H2. We therefore first ported the G1 joystick task to the H2 robot. Since an official complete MuJoCo model is not yet available, we put together the closest version to the real robot from Unitree's MJCF~\cite{unitree_mujoco} and URDF~\cite{unitree_ros} models and the H2 configuration of \textit{unitree\_rl\_mjlab}~\cite{unitree_rl_mjlab} (details in Appendix~\ref{app:g1}).
+
+The policy is set to control 29 joints (legs, waist and arms), while the two head joints are held at the default pose, consistent with the other Playground humanoid environments. Table~\ref{tab:h2} summarizes the H2 model, and Figure~\ref{fig:h2} shows it in the simulation environment.
+
+Compared with the G1, the H2 is about 2.2 times heavier, so gains, action scales and the force-dependent reward terms had to be adapted (Appendix~\ref{app:g1}).
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[c]{0.36\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/h2_default_pose.png}
+\caption{The H2 in its default configuration inside Playground.}
+\label{fig:h2}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.60\textwidth}
+\centering
+\small
+\captionof{table}{H2 model used in this work.}
+\label{tab:h2}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Property & Value \\
+\midrule
+Mass / joints & 75.6 kg / 31 (29 controlled by the policy, head fixed) \\
+Controlled joints & per leg: hip pitch/roll/yaw, knee, ankle pitch/roll (\(6 \times 2\)); waist yaw/roll/pitch (3); per arm: shoulder pitch/roll/yaw, elbow, wrist roll/pitch/yaw (\(7 \times 2\)) \\
+PD gains \(k_p\) / \(k_d\) & hips and knees 200 / 4; waist 150 / 3; ankles and arms 40 / 2; wrist pitch/yaw 20 / 1 \\
+Simulation / control rate & 500 Hz physics (MJX, JAX backend) / 50 Hz policy \\
+Contacts & foot-floor, foot-foot, foot-shin, hand-thigh \\
+Episode & up to 1000 control steps (20 s) \\
+\bottomrule
+\end{tabularx}
+\end{minipage}
+\end{figure}
+
+\subsection{The joystick locomotion task}\label{sec:task}
+
+The representative task is to learn to walk while following a commanded velocity, a classical humanoid locomotion capability that is shipped with commercial Unitree humanoids, which can be steered with a joystick. The command specifies the horizontal linear velocity of the pelvis, expressed in the pelvis frame, and its yaw rate. The simulator measures both with velocity and gyroscope sensors at the pelvis IMU site. As we use classical RL with manual reward shaping instead of imitation learning or motion tracking, the walking behaviour is defined only by the task structure and the reward (Section~\ref{sec:reward}).
+
+At the start of each episode, a velocity command \(c = (v_x^{cmd}, v_y^{cmd}, \omega_z^{cmd})\) is sampled uniformly and held for 10 s (500 control steps), after which it is resampled:
+
+\begin{itemize}
+\tightlist
+\item
+  forward speed \(v_x^{cmd} \in [-1.0, 1.5]\) m/s;
+\item
+  lateral speed \(v_y^{cmd} \in [-0.5, 0.5]\) m/s;
+\item
+  yaw rate \(\omega_z^{cmd} \in [-1, 1]\) rad/s.
+\end{itemize}
+
+The selected ranges cover human walking speeds in the plane and exclude motions such as running, which would require a different task structure. With probability of 10 \% the whole velocity command is set to zero, so that the robot also learns to stand still. To learn a natural walking pattern, a standard periodic gait clock (phase \(\phi\), with a frequency sampled per episode in {[}1.0, 1.5{]} Hz, a typical human stepping range) provides a reference swing trajectory for the feet. While the command is zero the clock is frozen, so that the robot can stand still instead of stepping in place to follow the phase.
+
+An episode ends early (\textbf{termination}) if:
+
+\begin{itemize}
+\tightlist
+\item
+  the torso tilts by more than 90\(^\circ\), i.e.~the robot has fallen;
+\item
+  the two feet touch each other, or a foot hits the shin of the other leg;
+\item
+  the simulation becomes numerically unstable (NaN state).
+\end{itemize}
+
+Otherwise, the episode is truncated and reset at the 20 s limit. Because the torso tilt condition only detects a robot lying on the ground, the evaluation adds a stricter fall criterion based on the pelvis height (Section~\ref{sec:criteria}).
+
+To obtain robust walking policies, training includes three kinds of \textbf{perturbation}:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{random pushes:} every 5-10 s, a velocity change of 0.1-2.0 m/s in a random horizontal direction is added directly to the pelvis (floating-base) velocity, i.e.~an instantaneous change in momentum (impulse);
+\item
+  \textbf{observation noise:} additive uniform noise on all proprioceptive observations, to mimic real sensors (Table~\ref{tab:obs});
+\item
+  \textbf{randomized initial state:} base position offset of \(\pm 0.5\) m, random yaw, base linear and angular velocities in \(\pm 0.5\) (m/s, rad/s), and each joint's default angle multiplied by a factor drawn from U(0.5, 1.5), i.e.~up to \(\pm 50\) \% of the default angle.
+\end{itemize}
+
+We explicitly do not use domain randomization of the physical parameters in the experiments reported here (see Section~\ref{Sec:7}). Finally, the training environment is a flat terrain without obstacles, with a foot-floor friction coefficient of 0.6 (typical of dry indoor surfaces).
+
+\subsection{Observations and actions}\label{sec:obsact}
+
+\textbf{Observations}.
+We use an asymmetric actor-critic setup~\cite{pinto2018asymmetric} for all algorithms, a standard recipe for robust sim-to-real locomotion policies. The actor receives only quantities that the real robot can measure from proprioception, with added noise, while the critic additionally receives the noise-free values and privileged simulator state. The noise scales are the defaults of the Playground G1 joystick task, and noise is added as \(\tilde{o}_i = o_i + n_i\,\epsilon_i\), with \(\epsilon_i \sim \mathcal{U}(-1,1)\) and \(n_i\) the noise scale. The full list of actor and critic inputs (103 vs. 216 dimensions) is given in Table~\ref{tab:obs} (Appendix~\ref{app:obs}).
+
+We note that the pelvis linear velocity, an actor observation, is not directly measurable on the real robot. We keep it because it is part of the Playground G1 task, and because on hardware it is commonly replaced by a state estimator~\cite{bloesch2012state}. We have not tested our policies without it so we explicitly list this as a sim-to-real limitation (see Section~\ref{Sec:7}).
+
+\textbf{Actions.} The policy outputs an action \(a \in \mathcal{A} = [-1, 1]^{29}\), which is mapped to PD position targets around the default joint position:
+\[ q_j^{target} = q_j^{default} + s_j \, \mathrm{clip}(a_j, -1, 1), \qquad s_j = 0.25 \, \frac{\tau_j^{max}}{k_{p,j}} \]
+
+\begin{itemize}
+\tightlist
+\item
+  The per-joint scale \(s_j\) is taken from \textit{unitree\_rl\_mjlab}. A full action \(|a_j| = 1\) moves the target by \(s_j\), which at rest makes the PD controller apply \(k_{p,j} s_j = 0.25\,\tau_j^{max}\), a quarter of the joint's torque limit. This gives every action dimension a comparable weight, even if the PD gains differ by a factor of 10 between joints.
+\item
+  PD controllers then produce joint torques at 500 Hz to follow the target joint positions.
+\end{itemize}
+
+\subsection{Reward}\label{sec:reward}
+
+The reward is a weighted sum of \(K\) terms, scaled by the control period \(\Delta t = 0.02\) s, so that the episode return does not depend on the control frequency:
+\[ r_t = \Delta t \sum_{k=1}^{K} w_k \, r_k(s_t, a_t). \]
+We started from the default reward of the Playground G1 task and adapted it to the H2 in three stages, using PPO as the reference algorithm (Table~\ref{tab:rewardstagesfull}, Appendix~\ref{app:reward}): \emph{ppo01} uses the Playground G1 reward with the effort terms off, and walks but with high power, jerky joints and heel kicking; \emph{ppo02} adds a stance phase in the foot-height reference, foot orientation and effort terms, for a calmer gait with lower power; \emph{ppo03} (final) extends commands to 1.5 m/s and pushes to 2 m/s, and adds a minimum foot distance and a clock frozen at zero command, making the policy more robust, without foot crossing and with stable standing. The final reward is therefore tuned for PPO, which biases the comparison towards the on-policy baseline and makes our estimate of the off-policy performance more conservative.
+
+The final reward, \emph{ppo03}, is used as baseline for all algorithms unless stated otherwise. Its terms, grouped by objective, are listed in Table~\ref{tab:rewardterms} (Appendix~\ref{app:reward}). While more terms could be added, the tuning process is quite tedious, which clearly illustrates a downside of manual reward shaping for any task beyond simple walking.
+
+\textcolor{red}{debate whether to include the following paragraph, which is more of a discussion than a description of the environment and reward.}
+
+Beyond the standard tracking, orientation, posture, gait and termination terms, the effort terms turn out to be central to the results. A penalty on the action rate also charges a stochastic policy for its own exploration noise: for Gaussian actions with mean \(\mu\) and standard deviation \(\sigma\), drawn independently at each step,
+\[ \mathbb{E}[(a_t - a_{t-1})^2] = (\mu_t - \mu_{t-1})^2 + 2\sigma^2, \]
+so a stochastic policy pays for its own exploration in the objective it optimizes.
+
+\begin{itemize}
+\tightlist
+\item
+  PPO responds by shrinking \(\sigma\), which can stall learning (Section~\ref{Sec:5}).
+\item
+  TD3's deterministic actor is optimized at its mean action, so the \(2\sigma^2\) term does not enter its objective.
+\item
+  FastSAC pays it too, but its automatic entropy temperature holds the policy entropy at the target, so its
+  exploration cannot collapse.
+\end{itemize}

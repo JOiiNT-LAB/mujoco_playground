@@ -170,12 +170,24 @@ ONLY=e2_vs_e5 bash ~/ros2_ws/src/RL/scripts/videos_e2_e5.sh      # only tags con
 - `--names` are separated by `;`, and their number must match the policies.
 - After a termination the tile freezes with "FELL t s". The MJX model only has foot-floor contacts, so a fallen
   body would otherwise sink.
-- `scripts/videos_e2_e5.sh` does not include E5a yet.
+- `scripts/videos_e2_e5.sh` includes E5a (`ONLY=fasttd3_`) and E4d (`ONLY=fasttd3_e2_e4d`: E2 vs E4d vs E5a FastTD3, walk + walk_push).
+
+Freeze the report assets (copies only, read-only, refuses an existing tag; `MANIFEST.md` with seeds and sha256):
+```sh
+bash ~/ros2_ws/src/RL/scripts/freeze_report_assets.sh 2026-12-11            # -> results/report_freeze_2026-12-11/
+EXPS="eval_e5" VIDEOS=0 bash ~/ros2_ws/src/RL/scripts/freeze_report_assets.sh <new tag>   # partial re-freeze
+```
 
 ## 8. Viewer
 
 ```sh
 python viewer.py --env_name H2JoystickFlatTerrain --checkpoint <brax checkpoint step folder>
+```
+
+Static picture of the default pose (report Figure 1; no physics, keyframe knees_bent):
+```sh
+MUJOCO_GL=egl python h2_snapshot.py --out results/figures/h2_default_pose.png   # --camera 3.2 135 -12, --size 900 1200
+python h2_snapshot.py --interactive                                             # viewer, OS screenshot
 ```
 
 ## 9. Code changes for the fair comparison (2026-12-01)
@@ -210,6 +222,30 @@ Later tool changes (defaults unchanged; old files kept as `.<name>.before_<chang
 | `h2_ppo03_pose12.json` | ppo03 with pose -2.5 | E5a |
 
 `freeze_phase_at_zero_command` and `feet_distance` are off in the env defaults, so older runs are unchanged.
+
+## 11. Report draft (.md) to LaTeX chapters (jl_papers)
+
+One-way conversion: after it, edit the .tex (teammates write there); the .md stays as notes.
+Script (does all steps below, backups to `docs/backup_2026-12-10/tex/`, adds `% !TEX root` and the Sec:3/Sec:4 labels):
+`bash ~/ros2_ws/src/RL/scripts/md2tex_report.sh` (`ONLY="4"` = only chapter 4; any of `3 4 A`; `COMPILE=1` runs latexmk).
+VS Code: extension LaTeX Workshop (James-Yu.latex-workshop) in the container; Ctrl+Alt+B builds, Ctrl+Alt+V shows the PDF.
+Manual steps, for reference:
+```sh
+sudo apt install pandoc            # 22.04: 2.9.2 (needs >= 2.8)
+D=~/ros2_ws/src/RL/mujoco_playground/custom/docs; J=~/ros2_ws/src/jl_papers/Project_report_tex/section; T=$(mktemp -d)
+awk '/^## 3\./{f=1;next} /^## 4\./{f=0} f' $D/REPORT_DRAFT.md > $T/ch3.md
+awk '/^## 4\./{f=1;next} f'               $D/REPORT_DRAFT.md > $T/ch4.md
+cp $D/REPORT_APPENDIX.md $T/chA.md
+sed -i -E '/^---$/d; s/^(#+) [A-Z0-9]+\.[0-9]+ /\1 /; s/^\*\*Table [A-Z0-9.]+: ([^*]*)\*\*(.*)$/Table: \1\2/' $T/ch3.md $T/ch4.md $T/chA.md
+for c in 3 4 A; do pandoc $T/ch$c.md -f markdown-auto_identifiers -t latex --shift-heading-level-by=-1 --wrap=preserve -o $T/ch$c.tex; done
+{ echo '\label{Sec:3}'; cat $T/ch3.tex; } > $J/environment.tex; cp $T/ch4.tex $J/comparison_protocol.tex; cp $T/chA.tex $J/appendix.tex
+```
+Preamble of `main.tex`: `\usepackage{amsmath}`, `\usepackage{longtable,array,calc}`,
+`\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}`.
+Compile: `sudo apt install latexmk texlive-latex-extra texlive-science texlive-publishers`, then
+`cd ~/ros2_ws/src/jl_papers/Project_report_tex && latexmk -pdf main.tex`.
+Appendix tables: LaTeX numbers them A.1, A.2, ... only with `\counterwithin{table}{section}` after `\appendix`
+(`\usepackage{chngcntr}` on old TeX); otherwise use `\ref`. Then by hand: `\label`/`\ref` for tables and sections, `[cite ...]` -> `\cite{}`, figures.
 
 ## Legacy (G1, earlier container, before the H2 project)
 

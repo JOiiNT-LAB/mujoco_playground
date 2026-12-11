@@ -45,9 +45,10 @@ checkpoint ≤ 180 min.
 | E4a | FastSAC target entropy −29 | 2 | `fastsac_e4a_tent-29_s{0,1}` | `queue_e4.sh` | `results/eval_e4/` | done |
 | E4b | FastTD3 noise max 0.1 | 1 | `fasttd3_e4b_nmax0.1_s0` | `queue_e4.sh` | `results/eval_e4/` | done |
 | E4c | FastSAC half update ratio | 2 | `fastsac_e4c_utd0.5_s{0,1}` | `queue_e4.sh` | `results/eval_e4/` | done |
-| E5 | pose ×5, all algorithms (PPO switch 200M) | 2 | `e5_ppo_curr_s{1,2}_stage{1,2}`; `{fastsac,fasttd3}_pose5_s{0,1}` | `queue_e5.sh` | `results/eval_e5/`, `SUMMARY_E5.md` | done |
+| E5 | pose ×5, all algorithms (PPO switch 200M) | 3 | `e5_ppo_curr_s{1,2,3}_stage{1,2}`; `{fastsac,fasttd3}_pose5_s{0,1,2}` | `queue_e5.sh` | `results/eval_e5/`, `SUMMARY_E5.md` | done |
 | E5a | FastTD3-only reward, pose ×12.5 | 2 | `fasttd3_e5a_pose12_s{0,1}` | `queue_td3_gait.sh` | `results/eval_td3gait/`, `SUMMARY_E5.md` | done 2026-12-09 |
-| E4d | FastTD3 target smoothing 0.2 (E2 reward) | 2 | `fasttd3_e4d_smooth0.2_s{0,1}` | `VARIANTS="smooth:0 smooth:1" queue_td3_gait.sh` | `results/eval_td3gait/` | **planned** (~6.3 h) |
+| E4d | FastTD3 target smoothing 0.2 (E2 reward) | 2 | `fasttd3_e4d_smooth0.2_s{0,1}` | `VARIANTS="smooth:0 smooth:1" queue_td3_gait.sh` | `results/eval_td3gait/`, `SUMMARY_E5.md` | done 2026-12-10 |
+| E6 | is the E1 PPO stall from the too-strong action rate? (PPO only) + is 3 h enough for PPO? (seed 3 to 1.0B) | 3 | `e6_ppo_ar002_s{1,2,3}` (action_rate −0.1 → −0.02, `configs/h2_ppo03_ar0.02.json`, no curriculum, Brax seeds 1-3, seeds 1-2 as E1; s3 runs 1.0B, cut at 180 min for the 3 h result) | `scripts/queue_e6_ar002.sh` (~16.5 h) | `results/eval_e6/` (`report_max180min.md`, `report.md`) | queued 2026-12-11 (predictions in the script header) |
 
 Headline results (details in the summaries):
 - **Speed.** FastSAC reaches reliable walking first (23 min in E2). PPO + curriculum takes 61 min, FastTD3 90 min,
@@ -58,14 +59,16 @@ Headline results (details in the summaries):
   - The effort terms cost robustness for every algorithm (E3).
   - The pose term improves posture for all, with no PPO stall (E5).
   - E5a brings FastTD3's posture and power to FastSAC's level, but not its jerk.
+- **FastTD3 critic smoothing (E4d).** Target smoothing 0.2 lowers jerk (−22 %) and power but not posture, and
+  costs a lot of push robustness (push fall 0.53 → 0.70). E2 FastTD3 stays the main-table entry.
 - **Mechanisms (E4).**
   - Entropy target 0 buys FastSAC smoothness and efficiency (E4a).
   - Replay reuse buys only sample efficiency (E4c).
   - FastTD3 needs its noise (E4b).
 
 ### What is left (priority order)
-1. **E4d:** FastTD3 target smoothing 0.2, 2 seeds (~6.3 h); a mechanism test for the arm swing.
-2. **Videos:** E5a vs E5 vs E2 FastTD3, and later E4d. Add them to `scripts/videos_e2_e5.sh`.
+1. ~~E4d~~ done 2026-12-10 (`SUMMARY_E5.md`, E4d findings).
+2. **Videos:** E5a vs E5 vs E2 FastTD3 (done), E4d still to add. Add them to `scripts/videos_e2_e5.sh`.
 3. **Optional runs:**
    - Deconfound E5's PPO change: PPO with the 200M switch on the E2 reward, 2 seeds (~6.5 h).
    - Vanilla SAC sanity run (1 seed, 3 h), only if asked.

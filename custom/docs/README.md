@@ -9,6 +9,7 @@
 | `commands.md` | how to train, run queues, evaluate, plot and make videos; code changes for fairness; reward configs | reproducing anything |
 | `REPORT_OUTLINE.md` | report structure (up to 15 pages), course requirements, figure sources, presentation, open decisions | writing the report |
 | `REPORT_DRAFT_CH1_2.md`, `REPORT_DRAFT.md` | report draft text: chapters 1–2 (introduction, background) and 3–4 (environment, implementations, protocol) | the .tex report |
+| `REPORT_APPENDIX.md` | Appendix A draft: G1→H2, full reward tables, implementation details (time-outs, RL-X PPO, snapshots), why not training returns, evaluation conditions | the .tex appendix |
 | `outline_project.md` | one-page project summary for the professor (the user's version) | email attachment |
 | `backup_2026-12-10/` | all docs before the 2026-12-10 cleanup (full decisions log, the old commands file) | anything that was condensed |
 
@@ -16,6 +17,9 @@ Code and data (paths relative to `custom/` unless absolute):
 - **Tools:** `h2_play.py`, `eval_compare.py`, `h2_video.py`, `tradeoff_plot.py`, `viewer.py`.
 - **Configs:** reward configs `configs/h2_*.json`; runs files `configs/eval_*.json`; video courses `configs/courses/`.
 - **Results:** `results/eval_<exp>/` (`report_max180min.md`, CSVs, plots), `results/tradeoff/`, `results/videos/`.
+- **Frozen report assets:** `results/report_freeze_2026-12-11/` (read-only copy of all reports, plots, CSVs,
+  runs files, trade-off figures and videos as of 2026-12-11, E5 with 3 seeds; `MANIFEST.md` lists seeds and
+  checksums). Use these for the report; re-freeze with a new tag after new runs.
 - **Brax PPO runs:** `logs/`.
 - **RL-X runs:** `~/ros2_ws/src/RL/RL-X/experiments/runs/h2/`, with logs in `.../experiments/log/`.
 - **Scripts:** training and queue scripts in `~/ros2_ws/src/RL/scripts/`.

@@ -1,0 +1,104 @@
+% !TEX root = ../main.tex
+\label{Sec:4}
+Our objective in this section is to explain how we made the comparison as controlled as possible. Everything except the learning algorithm is designed to be identical, and we state explicitly where something cannot be identical (for example the critic architecture, which is part of each method). Sections~\ref{sec:algos}-\ref{sec:budget} describe the training details (implementations, matched settings, budget). Sections~\ref{sec:evalprot}-\ref{sec:criteria} describe how the trained policies are evaluated and compared.
+
+\subsection{Algorithms and implementations}\label{sec:algos}
+
+As introduced in Section~\ref{Sec:2}, we compare three model-free actor-critic RL algorithms: PPO (on-policy), vs. SAC and TD3 (off-policy) in their ``Fast'' variants for massively parallel simulation~\cite{seo2025fasttd3simplefastcapable,seo2025learningsimtorealhumanoidlocomotion}. In particular:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{PPO:} we use the Brax PPO~\cite{freeman2021brax} implementation that Playground provides for its humanoid joystick tasks (G1, T1), with its default hyperparameters, changing only the number of training steps and evaluations.
+\item
+  \textbf{FastSAC and FastTD3:} we use the JAX implementations from the RL-X framework~\cite{bohlinger2023rlx}, with their default hyperparameters, which follow original works~\cite{seo2025fasttd3simplefastcapable,seo2025learningsimtorealhumanoidlocomotion}.
+\end{itemize}
+
+The full implementation settings are listed in Table~\ref{tab:algos} (Appendix~\ref{app:algos}). The methods differ mainly in how much data they collect and how often they reuse it: PPO runs 8192 environments and reuses each transition about 4 times, while FastSAC and FastTD3 run 1024 environments with a replay buffer, reuse each transition about 64 times and use distributional (C51) critics. On our GPU this gives about 330M (PPO), 145M (FastSAC) and 115M (FastTD3) environment steps in the 3 h budget (Section~\ref{sec:budget}).
+
+\textbf{Differences from the published settings.} Our setup follows the published algorithms, with a few differences that come from the platform and from the goal of the comparison:
+
+\begin{itemize}
+\tightlist
+\item
+  \emph{Simulator and hardware:} MuJoCo/MJX on a RTX 5070, instead of IsaacLab/MJWarp on an RTX 4090. Fewer parallel environments and a smaller replay buffer (2048 steps per env.) fit in our GPU memory, which mainly reduces the data diversity of the off-policy methods.
+\item
+  \emph{Reward:} one shared, PPO-tuned reward (Section~\ref{sec:reward}), instead of algorithm-specific rewards. This is intentional, as tuning the reward per algorithm would bias the comparison (studied separately in Section~\ref{Sec:5}).
+\item
+  \emph{Action interface:} actions in \([-1, 1]\) scaled per joint for all algorithms (Section~\ref{sec:obsact}), while Seo et al.~\cite{seo2025learningsimtorealhumanoidlocomotion} scale the policy output to the joint limits; the latter is a possible ablation that was not tested.
+\item
+  \emph{Hyperparameters:} RL-X's FastSAC follows the ``15 minutes'' paper \cite{seo2025learningsimtorealhumanoidlocomotion}, while its FastTD3 follows the original FastTD3 paper \cite{seo2025fasttd3simplefastcapable}.
+\end{itemize}
+
+We expected these differences to affect some numbers (e.g. training times) more than the overall performance of the algorithms, which is the object of this study.
+
+\subsection{Fair comparison choices}\label{sec:fair}
+
+To ensure a fair comparison, we kept the environment, reward, action interface, observations, actor size and wall-clock budget identical across algorithms, as well as some hyperparameters. Table~\ref{tab:fair} lists in detail what we kept identical across algorithms, and the differences that remain.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Matched and unmatched elements across algorithms.}\label{tab:fair}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Matched (identical for all algorithms) & Not matched (stated as limitations) \\
+\midrule
+environment, reward config and Brax episode wrapper (auto-reset, 20 s limit) & hyperparameters: each method's published defaults, none tuned by us on the H2 \\
+simulator backend (MJX, JAX) and GPU (one RTX 5070, one job at a time) & critic architecture (part of each method) \\
+observations, asymmetric actor-critic inputs & number of parallel environments (8192 vs 1024, each method's default) \\
+action interface, including the clip to \([-1, 1]\) & replay buffer 2048/env (GPU memory limit) \\
+actor network size 512-256-128, observation normalization & handling of time-outs (Appendix~\ref{app:impl}) \\
+discount 0.97 & PPO-only penalty curriculum (Section~\ref{Sec:5}) \\
+wall-clock budget, final-policy selection, evaluation & frameworks (Brax vs RL-X), incl.~snapshot interval (\(\sim\)5.5 vs 10 min) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textcolor{red}{consider to reward based on the final presented order of experiments or choice/motivation of final PPO algorithm}
+\textbf{Baseline choice for PPO.} We use Brax PPO with Playground's tuned settings as the PPO baseline, instead of RL-X's own PPO, which failed on our reward through a collapse of its exploration noise (Section~\ref{sec:reward}; details in Appendix~\ref{app:impl}). Using the weaker PPO implementation would have favoured the off-policy methods; with the stronger one, the comparison is again conservative for them.
+
+\subsection{Training budget and wall-clock efficiency}\label{sec:budget}
+
+All algorithms are trained for the same \textbf{wall-clock time of 3 h}, measured from training launch (including JIT compilation), on the same GPU with nothing else running. We chose 3 h empirically, as it proved to be enough time for all algorithms to reach a reliably walking policy. Wall-clock time is the main comparison axis, because massively parallel simulation has made environment steps cheap, so a user mostly cares about GPU time rather than transitions. We also report metrics against the environment steps, so that results can be read both per unit of time (\textbf{wall-clock efficiency}) and per transition (\textbf{sample efficiency}). Off-policy methods are expected to be more sample-efficient by construction, since they reuse each transition many times, so a sample-efficiency comparison is less informative here. However, in a setting such as RL on real hardware, this priority would be reversed since every interaction costs time and safety risk.
+
+Policy snapshots are saved every $\sim$5.5 min ($\sim$10M steps) natively for PPO (Brax), and every 10 min for FastSAC and FastTD3, copied by an external script since RL-X only keeps the latest model. The \textbf{final policy} is the last snapshot at $\sim$180 min ($\sim$3 h) (Appendix~\ref{app:impl}).
+
+\subsection{Evaluation protocol}\label{sec:evalprot}
+
+Training returns, often used in the literature to compare policies~\cite{henderson2018deep}, are not comparable across algorithm implementations or reward variants, as they sum differently weighted terms, include each algorithm's own exploration noise, and are logged from different episodes in Brax and RL-X (Appendix~\ref{app:eval}). We therefore evaluate every saved policy separately:
+
+\begin{itemize}
+\tightlist
+\item
+  in the native MuJoCo simulator (CPU) instead of MJX, which also serves as a first sim-to-sim transfer test;
+\item
+  with the \textbf{deterministic} policies (mean action), as it would be deployed;
+\item
+  on \textbf{identical seeded episodes} generated as in training: the same initial states, commands and push times/directions (sampled from the training ranges and resampled every 10 s, Section~\ref{sec:task}) for every policy.
+\end{itemize}
+
+\textbf{Evaluation conditions.} Policies are evaluated without pushes, with the training pushes, both again with observation noise and random start states (``noisy''), and in a push sweep with fixed push speeds of 0.5-2.5 m/s every 5-10 s (Table~\ref{tab:evalcond}). Training snapshots are evaluated on 50 episodes per condition, final policies on 100 episodes per condition, which gives a standard error of at most 5 \% (Appendix~\ref{app:eval}).
+
+\textbf{Seeds.} Each algorithm configuration of the main comparisons is trained with 3 seeds (ablations with 2 seeds are marked in the tables). We report the mean over seeds and the range.
+
+\subsection{Evaluation criteria and metrics}\label{sec:criteria}
+
+In humanoid RL a single number typically cannot capture a good walking policy, so we compare the algorithms along five criteria, each answering one question about the trained policies (metric definitions in Table~\ref{tab:metrics}). The first criterion considers the training process of the policy, while the other four evaluate the performance of the final policy at the end of the 3 h budget.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Learning efficiency (time):} how fast does each algorithm reach a robust and usable walking policy? We choose as main metric the \emph{time to threshold}: the first policy snapshot that walks reliably (fall rate \(\leq\) 5 \% and rms \(v_x\) error \(\leq\) 0.35 m/s, no pushes, empirically chosen), reported in minutes (primary, wall-clock time) and environment steps (secondary, sample efficiency). It is complemented by learning curves of the deterministic snapshot evaluations and by the training curves of the velocity-tracking reward and episode length. Both tracking reward and episode length do not depend on the reward weights or sum, so their curves can be compared across reward variants (note: tracking reward is recorded with exploration noise and is therefore only indicative).
+\item
+  \textbf{Task performance:} how well does the final policy do the task it was trained for, i.e., walk reliably? We consider fall rate (an episode counts as a fall if it terminates or the pelvis drops below half its initial height) and velocity-tracking errors without pushes, with and without observation noise.
+\item
+  \textbf{Robustness:} how well does it reject external disturbances? We consider fall rate with training pushes, and the push sweep, which shows how the fall rate grows with the push speed and where each policy breaks.
+\item
+  \textbf{Motion quality and effort:} would the policy be suitable for hardware? Mean mechanical power, cost of transport, joint-target change per step (``jerk'', a proxy for actuator stress and vibration) and posture cost (the pose term of the reward, from the training logs).
+\item
+  \textbf{Gait and feet (secondary):} heel and toe height and foot tilt, which detect foot behaviour that is unsafe on hardware (heel kicking, landing on the foot edge).
+\end{enumerate}
+
+Finally, these quantitative criteria are complemented by a \textbf{qualitative} comparison from videos rendered on predefined walking courses: \emph{walk}, \emph{walk with pushes}, and \emph{stand with pushes}. All policies run on identical commands and pushes, so that differences in gait (e.g.~arm swing, foot placement) can be seen side by side. We argue that this comparison is as important as the quantitative metrics, because it shows how natural and safe the learned gaits are.

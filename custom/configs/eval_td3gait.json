@@ -18,6 +18,10 @@
     "FastTD3 pose x12.5 (E5a)": {
       "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e5a_pose12_s0/*",
       "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e5a_pose12_s1/*"
+    },
+    "FastTD3 target smoothing 0.2 (E4d)": {
+      "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e4d_smooth0.2_s0/*",
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_e4d_smooth0.2_s1/*"
     }
   },
   "labels": {

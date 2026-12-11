@@ -1,0 +1,50 @@
+## 5. Experiments and Results
+
+In 5.1 would word E2 as Experiment 1, just to show the learning curves, why we added a curriculum to PPO (with the stall and the comments from the action rate collapse), and reached strong PPO. Then report the results comparing the metrics we set in chapter 4.5
+
+Then 5.2 would talk about training without effort terms, although I was thinking I could also revert with repsect to my experiments E3 and E2, adding then in E2 the strong PPO curriculum but this would mean changing this thoruhgout the figures videos and tex
+
+5.3 on the stronger posture term is not a huge new experiment, especially because it mostly was an ablation to test for td3. So maybe I could instead of follow the actual timeline, talk about stronger posture only as an E4 ablation and comparision along a sinlge alg axis. So somewhat merging with 5.4, and talking about the FastSAC axis, the FastTD3 axis, and potentially the PPO axis (curriculum and other nuances). This could be split in subchapters ecc, but maybe the main comparisons could just be 5.1 and 5.2 (in a decided order). Also in terms of space ecc. As 5.3 ablations, for FastSAC its just the entropy one, for TD3 could be the posture vs smoothing vs original comparison
+
+Also this would bring the tradeoff to a clean 5.1 vs 5.2 tradeoff (original E2 vs E3), and tradeoff along the single algorithms ablations (E4 tradeoffs). To remember and match to the experiments, we could save a commented connection to each chapter and the experiments, and what we kept out.
+
+
+- **5.1 Main comparison (E1 → E2).**
+  - Learning curves vs wall-clock and vs env steps (F3).
+  - E1: default PPO stalls (σ collapse; the effort penalty costs ∝ σ², shown by diagnostic D2).
+  - E2: strong PPO with a penalty curriculum. Final table at 3 h (T3).
+- **5.2 Reward without effort terms (E3).** All methods faster and much more robust, but more power and jerk.
+  Trade-off plot E2 → E3 (F4).
+- **5.3 Stronger posture term (E5).** Posture improves for all methods, with no PPO stall and a small robustness
+  cost. Trade-off plot E2 → E5 (F5). FastTD3's arms still swing (F6, video strip).
+- **5.4 Why do the methods differ? (E4, ~1 page or appendix)**
+  - Halving FastSAC's data reuse changes only its sample efficiency.
+  - A lower SAC entropy target reproduces the TD3-like arm swing.
+  - Lowering FastTD3's noise stops learning.
+  - E5a (TD3-specific posture reward, done) brings pose cost and power to FastSAC's level, but not the jerk.
+  - E4d (TD3 target smoothing) is pending.
+
+## 6. Discussion
+- **Robustness vs efficiency.** There is no single winner; the reward chooses the operating point.
+- **Reward-algorithm coupling.** Penalties on actions tax on-policy exploration (an effect of 2σ²), while
+  state penalties (posture) do not. Reward design is not algorithm-neutral.
+- **Gait quality.** The near-deterministic actor + critic in FastTD3 → swinging arms. This relates to Seo et al.
+  needing an algorithm-specific reward.
+- **Practical recommendation.** FastSAC for fast iteration; PPO when efficiency/smoothness matters
+  [revise after E4d].
+- **Limitations:**
+  - few seeds;
+  - one robot;
+  - flat terrain;
+  - no DR;
+  - sim only;
+  - defaults not tuned on H2;
+  - single GPU (wall-clock rankings are hardware-dependent).
+
+## 7. Conclusion and next steps
+- Three-sentence answer to the question.
+- Next:
+  - domain randomisation with a model-mismatch evaluation;
+  - Isaac sim-to-sim;
+  - sim-to-real requirements (no base linear velocity in the observation, action delay);
+  - longer budgets.

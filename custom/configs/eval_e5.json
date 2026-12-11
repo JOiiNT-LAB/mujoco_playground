@@ -9,15 +9,21 @@
       "1": [
         "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s2_stage1/H2JoystickFlatTerrain-*",
         "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s2_stage2/H2JoystickFlatTerrain-*"
+      ],
+      "2": [
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s3_stage1/H2JoystickFlatTerrain-*",
+        "~/ros2_ws/src/RL/mujoco_playground/custom/logs/e5_ppo_curr_s3_stage2/H2JoystickFlatTerrain-*"
       ]
     },
     "FastSAC": {
       "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s0/*",
-      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s1/*"
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fastsac_pose5_s2/*"
     },
     "FastTD3": {
       "0": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s0/*",
-      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s1/*"
+      "1": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s1/*",
+      "2": "~/ros2_ws/src/RL/RL-X/experiments/runs/h2/fasttd3_pose5_s2/*"
     }
   },
   "labels": {

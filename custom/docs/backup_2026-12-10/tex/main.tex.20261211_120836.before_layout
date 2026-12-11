@@ -1,0 +1,79 @@
+\documentclass[10pt,a4paper,titlepage]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage{authblk}
+\renewcommand\Affilfont{\small\itshape}
+\usepackage[margin=1.2in]{geometry}
+
+% Graphics and mathematical packages
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{cite}
+
+\usepackage{amsmath}
+\usepackage{longtable,array,calc}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+% Hyperlinks
+\usepackage{hyperref}
+\hypersetup{
+	colorlinks=true,
+	linkcolor=black,
+	citecolor=black,
+	urlcolor=blue
+}
+
+\title{\textbf{On-policy vs (Fast) Off-policy RL for Humanoid Locomotion: a Controlled Comparison on the Unitree H2 in MuJoCo.}}
+
+\author[1]{Nikolas Helling}
+\author[1]{Erfan Khiali}
+\author[2]{Gabriele Ribolla\vspace{2.0em}}
+
+\affil[1]{Physical AI Technologies for Human-Robot CoEvolution, Istituto Italiano di Tecnologia, Via Morego 30, Genova, 16163, GE, Italy\vspace{0.5em}}
+
+\affil[2]{Dipartimento di Ingegneria Gestionale, dell’Informazione e della Produzione, Università degli Studi di Bergamo, Dalmine, 24044, BG, Italy}
+
+\date{\vfill\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\clearpage
+
+
+\section{Introduction}
+\input{section/introduction.tex}
+
+\section{Background}
+\input{section/background.tex}
+
+\section{Environment and Reward}
+\input{section/environment.tex}
+
+\section{Comparison Protocol}
+\input{section/comparison_protocol.tex}
+
+\section{Results}
+\input{section/results.tex}
+
+\section{Discussion}
+\input{section/discussion.tex}
+
+\section{Conclusion}
+\input{section/conclusion.tex}
+
+\appendix
+\counterwithin{table}{section}
+
+\section{Appendix}
+\input{section/appendix.tex}
+
+\clearpage
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

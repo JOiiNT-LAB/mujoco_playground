@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# E6 queue (written 2026-12-11): is the E1 PPO stall caused by a too-strong action-rate penalty?
+# Diagnostic, like D2: Brax PPO with its frozen defaults, NO curriculum, on ppo03 with action_rate -0.1 -> -0.02
+# (the Playground G1 default; configs/h2_ppo03_ar0.02.json, the only line that differs from h2_ppo03_fast.json).
+# dof_acc and energy unchanged. Same ~3 h wall-clock budget and checkpoint spacing (~10M steps) as E1/E2/E3.
+# Brax --seed 1 and 2 = the same seeds as E1 PPO (logs/ppo03_fast, logs/ppo03_fast_s2): paired comparison.
+#
+# Predictions (written before the runs; compare in the summary afterwards):
+#   - If the action-rate weight causes the stall: no plateau at ~200M; time to threshold close to E3 PPO / E2 PPO +
+#     curriculum (59 / 61 min) instead of E1's 171 min; PPO sigma stays well above E1's 0.21 at 100-200M.
+#   - Power and jerk between E3 PPO (317 W, 0.045) and E1 PPO (144 W, 0.027); push fall between E3 PPO (0.44) and
+#     E1 PPO (0.75).
+#   - If it still stalls at about E1's time: the weight alone is not the cause at this scale (the noise part is still
+#     ~0.4 per step at sigma 0.6 vs max tracking reward 1.75); then dof_acc/energy or the 2-sigma^2 mechanism in general.
+# Note: a reward change normally means retraining all algorithms. This is a PPO-only diagnostic of the stall (like
+# D2), not a comparison row. For a full comparison at this weight: ALGS="fastsac fasttd3" (frozen defaults, ~6 h/seed).
+#
+# Per seed key k (SEEDS, default "0 1"):
+#   ppo:     train-jax-ppo --seed k+1, PPO_STEPS                       -> custom/logs/e6_ppo_ar002_s<k+1>   (~3 h 05)
+#   fastsac: --environment.seed k, FASTSAC_STEPS (only if in ALGS)     -> RL-X runs/h2/fastsac_ar002_s<k>  (~3 h)
+#   fasttd3: --environment.seed k, FASTTD3_STEPS (only if in ALGS)     -> RL-X runs/h2/fasttd3_ar002_s<k>  (~3 h)
+# Then runs file configs/eval_e6.json (entries added; with REF=1 also E1 PPO seeds 0-1 as reference, re-evaluated
+# here on CPU, +~1-2 h) and eval_compare snapshots + final + report at 180 min (EVAL=0 to skip).
+# Results: custom/results/eval_e6/report_max180min.md
+#
+# Start (2 PPO seeds, ~6.2 h training + evaluations):
+#   nohup bash ~/ros2_ws/src/RL/scripts/queue_e6_ar002.sh > ~/ros2_ws/src/RL/RL-X/experiments/log/queue_e6_s01.txt 2>&1 &
+# Watch:   tail -f ~/ros2_ws/src/RL/RL-X/experiments/log/queue_e6_s01.txt
+# Cancel:  pkill -f queue_e6_ar002; then the running training: pkill -f train-jax-ppo  or  pkill -f "algorithm.name=fast"
+# Writes only new paths: configs/eval_e6.json, logs/e6_ppo_ar002_s*, runs/h2/*_ar002_s*, results/eval_e6/,
+# log files e6_*.txt / h2_*_ar002_s*.txt; the fixed RL-X logs are backed up once (*_before_e6.txt).
+
+set -u
+CUSTOM="${HOME}/ros2_ws/src/RL/mujoco_playground/custom"
+SCRIPTS="${HOME}/ros2_ws/src/RL/scripts"
+ENV_BIN="${HOME}/miniconda3/envs/rlx/bin"
+export PATH="${ENV_BIN}:${PATH}"   # ffmpeg for train-jax-ppo's final rollout video
+LOG_DIR="${HOME}/ros2_ws/src/RL/RL-X/experiments/log"
+CFG="configs/h2_ppo03_ar0.02.json"
+RUNS="configs/eval_e6.json"
+
+SEEDS="${SEEDS:-0 1}"
+ALGS="${ALGS:-ppo}"
+REF="${REF:-1}"
+PPO_STEPS="${PPO_STEPS:-340_000_000}"           # ~3 h 05 at ~1.8M steps/min, as E3
+PPO_EVALS="${PPO_EVALS:-35}"                    # checkpoint every ~10M steps (~5.5 min), as E1/E2/E3
+FASTSAC_STEPS="${FASTSAC_STEPS:-150_000_000}"   # as E2/E3
+FASTTD3_STEPS="${FASTTD3_STEPS:-120_000_000}"   # as E2/E3
+EVAL="${EVAL:-1}"
+
+log() { echo "$(date '+%F %T') $*"; }
+cd "${CUSTOM}" || exit 1
+[[ -f "${CFG}" ]] || { log "missing ${CFG}"; exit 1; }
+log "E6: seeds '${SEEDS}', algorithms '${ALGS}', reward ${CFG}"
+
+# Wait until no other training/evaluation uses the GPU (scripts and trainers only, not a `tail -f`).
+while pgrep -f "bin/train-jax-ppo|experiment\.py|scripts/queue_(night|e[0-5]|td3)|h2_video\.py" >/dev/null; do sleep 60; done
+log "GPU free"
+
+for f in h2_fastsac_out_and_err h2_fasttd3_out_and_err; do
+    [[ -f "${LOG_DIR}/${f}.txt" ]] && cp -n "${LOG_DIR}/${f}.txt" "${LOG_DIR}/${f}_before_e6.txt"
+done
+
+for K in ${SEEDS}; do
+    for A in ${ALGS}; do
+        case "${A}" in
+        ppo)
+            S=$(( K + 1 )); OUT="logs/e6_ppo_ar002_s${S}"
+            if [[ -e "${OUT}" ]]; then log "${OUT} exists, skipped (never overwrite)"; continue; fi
+            log "seed key ${K}: Brax PPO --seed ${S}, ${PPO_STEPS} steps -> ${OUT}"
+            "${ENV_BIN}/train-jax-ppo" --env_name H2JoystickFlatTerrain --logdir "./${OUT}" \
+                --playground_config_overrides "$(cat "${CFG}")" --use_tb=True \
+                --num_timesteps="${PPO_STEPS}" --num_evals="${PPO_EVALS}" --seed "${S}" \
+                > "${LOG_DIR}/e6_ppo_ar002_s${S}.txt" 2>&1
+            log "Brax PPO ended with exit code $?" ;;
+        fastsac|fasttd3)
+            STEPS=$([[ "${A}" == fastsac ]] && echo "${FASTSAC_STEPS}" || echo "${FASTTD3_STEPS}")
+            log "seed key ${K}: ${A} --environment.seed ${K}, ${STEPS} steps -> runs/h2/${A}_ar002_s${K}"
+            ENV_OVERRIDES="${CUSTOM}/${CFG}" EXP_NAME="${A}_ar002" SEED="${K}" TOTAL_TIMESTEPS="${STEPS}" \
+                bash "${SCRIPTS}/train_h2_${A}.sh"
+            log "${A} ended with exit code $?"
+            cp "${LOG_DIR}/h2_${A}_out_and_err.txt" "${LOG_DIR}/h2_${A}_ar002_s${K}.txt" ;;
+        *) log "unknown algorithm ${A}, skipped" ;;
+        esac
+    done
+done
+
+log "runs file ${RUNS} (created if missing, entries added)"
+"${ENV_BIN}/python" - "${RUNS}" "${SEEDS}" "${ALGS}" "${REF}" <<'EOF'
+import json, os, sys
+path, seeds, algs, ref = sys.argv[1], sys.argv[2].split(), sys.argv[3].split(), sys.argv[4] == "1"
+rlx = "~/ros2_ws/src/RL/RL-X/experiments/runs/h2"
+logs = "~/ros2_ws/src/RL/mujoco_playground/custom/logs"
+spec = json.load(open(path)) if os.path.exists(path) else {
+    "name": "e6", "runs": {},
+    "labels": {"Brax PPO ar0.02": "Brax PPO, action rate -0.02 (no curriculum)",
+               "Brax PPO": "Brax PPO, action rate -0.1 (E1, no curriculum)"},
+    "notes": "E6: ppo03 with action_rate -0.02 instead of -0.1 (configs/h2_ppo03_ar0.02.json), Brax PPO defaults, "
+             "no curriculum; reference 'Brax PPO' = E1 (ppo03, same seeds). Report with --max_minutes 180. "
+             "Seed keys: Brax PPO key k = --seed k+1; FastSAC/FastTD3 key k = --environment.seed k."}
+for k in seeds:
+    if "ppo" in algs:
+        spec["runs"].setdefault("Brax PPO ar0.02", {})[k] = f"{logs}/e6_ppo_ar002_s{int(k) + 1}/H2JoystickFlatTerrain-*"
+    for a, name in (("fastsac", "FastSAC ar0.02"), ("fasttd3", "FastTD3 ar0.02")):
+        if a in algs:
+            spec["runs"].setdefault(name, {})[k] = f"{rlx}/{a}_ar002_s{k}/*"
+if ref:  # E1 PPO, same Brax seeds 1 and 2
+    spec["runs"]["Brax PPO"] = {"0": f"{logs}/ppo03_fast/H2JoystickFlatTerrain-*",
+                                "1": f"{logs}/ppo03_fast_s2/H2JoystickFlatTerrain-*"}
+json.dump(spec, open(path, "w"), indent=2)
+print(json.dumps(spec["runs"], indent=2))
+EOF
+
+if [[ "${EVAL}" == "1" ]]; then
+    SEED_LIST=$(echo ${SEEDS} | tr ' ' ',')
+    log "snapshot evaluations, seeds ${SEED_LIST} (CPU)"
+    "${ENV_BIN}/python" eval_compare.py snapshots --runs "${RUNS}" --seeds "${SEED_LIST}" --max_minutes 180
+    log "final evaluations (last checkpoint <= 180 min)"
+    "${ENV_BIN}/python" eval_compare.py final --runs "${RUNS}" --seeds "${SEED_LIST}" --max_minutes 180
+    log "report over all seeds so far"
+    "${ENV_BIN}/python" eval_compare.py report --runs "${RUNS}" --max_minutes 180
+fi
+log "queue finished"

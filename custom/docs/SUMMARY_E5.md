@@ -27,9 +27,9 @@ Conventions:
 | E4a | FastSAC speed from its noise level? | target entropy 0 → −29 | FastSAC | 2 | done |
 | E4b | FastTD3 jerk from its noise? | noise_std_max 0.4 → 0.1 | FastTD3 | 1 | done |
 | E4c | FastSAC from its replay reuse? | policy updates per step 2 → 1 (critic updates/env step 8 → 4) | FastSAC | 2 | done |
-| E5 | stronger pose term: gait, cost, PPO stall? | pose −0.2 → −1.0; PPO curriculum switch at 200M | all | 2 | done |
+| E5 | stronger pose term: gait, cost, PPO stall? | pose −0.2 → −1.0; PPO curriculum switch at 200M | all | 3 | done (seed key 2 added 2026-12-11) |
 | E5a | can a TD3-specific reward fix FastTD3's gait? (reward side, as Seo et al.) | pose −0.2 → −2.5 (`h2_ppo03_pose12.json`) | FastTD3 | 2 | done |
-| E4d | is FastTD3's arm swing from its unsmoothed critic? (algorithm side) | smoothing_epsilon 0.001 → 0.2, E2 reward | FastTD3 | 2 | planned (`VARIANTS="smooth:0 smooth:1" queue_td3_gait.sh`) |
+| E4d | is FastTD3's arm swing from its unsmoothed critic? (algorithm side) | smoothing_epsilon 0.001 → 0.2, E2 reward | FastTD3 | 2 | done 2026-12-10 (`results/eval_td3gait/`) |
 
 ## All results at 3 h
 
@@ -51,22 +51,23 @@ Columns:
 | E4a | FastSAC, entropy target −29 | 2 | 20 | 0.53 | 0.42 | 301 | 0.048 | – | +43 % power |
 | E4b | FastTD3, noise max 0.1 | 1 | not reached | 0.80 | 0.79 | 263 | 0.045 | – | stops learning |
 | E4c | FastSAC, half update ratio | 2 | 25 | 0.46 | 0.27 | 204 | 0.033 | – | same as E2 |
-| E5 | PPO + curriculum (200M), pose ×5 | 2 | 53 | 0.58 | 0.50 | 191 | 0.033 | 0.11 | pose cost −37 % |
-| E5 | FastSAC, pose ×5 | 2 | 15 | 0.49 | 0.34 | 197 | 0.033 | 0.14 | pose cost −34 % |
-| E5 | FastTD3, pose ×5 | 2 | 105 | 0.50 | 0.32 | 242 | 0.044 | 0.30 | pose cost −67 % |
+| E5 | PPO + curriculum (200M), pose ×5 | 3 | 52 | 0.60 | 0.53 | 192 | 0.033 | 0.11 | pose cost −37 % (seeds 0–1) |
+| E5 | FastSAC, pose ×5 | 3 | 17 | 0.47 | 0.34 | 197 | 0.032 | 0.15 | pose cost −34 % |
+| E5 | FastTD3, pose ×5 | 3 | 105 (2/3 seeds) | 0.51 | 0.33 | 242 | 0.045 | 0.31 | pose cost −66 % |
 | E5a | FastTD3, pose ×12.5 | 2 | 95 | 0.56 | 0.41 | 210 | 0.044 | 0.13 | pose cost −86 %, foot tilt 20° |
+| E4d | FastTD3, target smoothing 0.2 (E2 reward) | 2 | 80 (1/2 seeds) | 0.70 | 0.68 | 235 | 0.041 | 0.88 | smoother, much less robust |
 
 ## E5 results at 3 h (vs E2, same reward except the pose scale)
 
 | Exp | Policy | n | Threshold [min] | Falls no push | Falls push | push 1.0 | push 1.5 | vx err | yaw err | Power [W] | CoT | Jerk | Foot tilt p95 [°] | Pose cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | E2 | FastSAC | 3 | 23 | 0.00 | 0.45 [0.44–0.46] | 0.33 | 0.79 | 0.234 | 0.293 | 211 | 0.48 | 0.033 | 11.9 | 0.22 |
-| E5 | FastSAC | 2 | 15 ± 5 | 0.00 | 0.49 [0.47–0.50] | 0.34 | 0.79 | 0.242 | 0.347 | 197 [192–201] | 0.46 | 0.033 | 13.3 | 0.14 (−34 %) |
+| E5 | FastSAC | 3 | 17 ± 5 | 0.00 | 0.47 [0.45–0.50] | 0.34 | 0.81 | 0.245 | 0.337 | 197 [192–201] | 0.46 | 0.032 | 13.3 | 0.15 (−34 %) |
 | E2 | FastTD3 | 3 | 90 | 0.01 | 0.53 [0.49–0.56] | 0.42 | 0.86 | 0.350 | 0.212 | 315 | 0.88 | 0.053 | 10.0 | 0.91 |
-| E5 | FastTD3 | 2 | 105 ± 35 | 0.01 | 0.50 [0.49–0.50] | 0.32 | 0.82 | 0.427 | 0.222 | 242 [242–242] | 0.74 | 0.044 | 15.4 | 0.30 (−67 %) |
+| E5 | FastTD3 | 3 | 105 ± 35 (2/3 seeds; s2 misses on vx error 0.45) | 0.00 | 0.51 [0.49–0.53] | 0.33 | 0.83 | 0.434 | 0.222 | 242 [241–242] | 0.74 | 0.045 | 15.5 | 0.31 (−66 %) |
 | E5a | FastTD3, pose ×12.5 | 2 | 95 ± 5 (90 / 100) | 0.01 | 0.56 [0.54–0.58] | 0.41 | 0.87 | 0.383 | 0.224 | 210 [202–219] | 0.60 | 0.044 | 19.7 [18–21] | 0.13 (−86 %) |
 | E2 | PPO + curriculum (100M) | 3 | 61 | 0.02 | 0.62 [0.61–0.63] | 0.58 | 0.95 | 0.246 | 0.212 | 197 | 0.47 | 0.033 | 10.3 | 0.17 |
-| E5 | PPO + curriculum (200M) | 2 | 53 | 0.01 | 0.58 [0.55–0.60] | 0.50 | 0.90 | 0.243 | 0.252 | 191 [186–197] | 0.46 | 0.033 | 13.2 | 0.11 (−37 %) |
+| E5 | PPO + curriculum (200M) | 3 | 52 ± 3 | 0.00 | 0.60 [0.55–0.64] | 0.53 | 0.92 | 0.243 | 0.254 | 192 [186–197] | 0.46 | 0.033 | 12.9 | 0.11 (−37 %, seeds 0–1) |
 
 PPO stage 1 (E3 reward + pose ×5) vs E3 PPO on the same training seeds (--seed 1, 2):
 - threshold 53 min (both seeds, ~91M) vs 48/59 min;
@@ -92,7 +93,7 @@ PPO stage 1 (E3 reward + pose ×5) vs E3 PPO on the same training seeds (--seed 
    This is a tail effect (turns, pushes), not a visible gait change, and not a headline result.
 5. **The ranking is unchanged, and the gap to PPO is smaller.**
    - FastSAC: 15 min / 0.49 / 197 W. PPO: 53 min / 0.58 / 191 W.
-   - At about equal power, FastSAC falls 0.09 less often (E2: 0.17 less).
+   - At about equal power, FastSAC falls 0.12 less often with 3 seeds (2 seeds: 0.09; E2: 0.17 less).
    - The narrower gap comes mostly from PPO's later switch, or from the pose term helping PPO. E5 cannot separate
      the two.
 
@@ -119,6 +120,43 @@ therefore outside the shared-reward comparison.
    same jerk. Video:
    `scripts/videos_e2_e5.sh` does not include E5a yet. Use the E2 vs E5 FastTD3 command with
    `runs/h2/fasttd3_e5a_pose12_s0/*/snapshots/t0180min_0113M.model`.
+
+## E4d findings (FastTD3, target-policy smoothing σ 0.001 → 0.2, E2 reward, 2 seeds)
+
+Confirmed in the queue log: `running with: --algorithm.smoothing_epsilon=0.2`. Seed 1 exit code 143 = the
+queue's stop at 186 min (as in E5a). Same eval set as above (`results/eval_td3gait/report_max180min.md`).
+
+| Metric (100 ep., mean [range]) | E2 FastTD3 (3) | E4d (2) | E5a (2) | E2 FastSAC (3) |
+|---|---|---|---|---|
+| threshold [min] | 90 (3/3) | 80 (**1/2** seeds) | 95 | 23 |
+| falls no push / noisy | 0.01 / 0.03 | 0.005 / 0.03 | 0.005 / 0.02 | 0.00 / 0.00 |
+| vx error no push | 0.350 | 0.433 [0.40–0.47] | 0.383 | 0.234 |
+| push fall (training pushes) | 0.53 | **0.70** [0.68–0.72] | 0.56 | 0.45 |
+| push 0.5 / 1.0 / 1.5 | 0.07 / 0.42 / 0.86 | 0.12 / **0.68** / 0.985 | 0.03 / 0.41 / 0.87 | 0.02 / 0.33 / 0.79 |
+| power [W] / CoT | 315 / 0.88 | 235 / 0.83 | 210 / 0.60 | 211 / 0.48 |
+| jerk [rad] | 0.053 | **0.041** | 0.044 | 0.033 |
+| heel p95 [m] / foot tilt p95 [°] | 0.134 / 10.0 | 0.118 / 10.1 | 0.146 / 19.7 | 0.111 / 11.9 |
+| pose cost (training logs) | 0.91 | 0.88 [0.87–0.89] | 0.13 | 0.22 |
+
+1. **Smoothing the critic target makes FastTD3 smoother.** Jerk −22 % (0.053 → 0.041, lower than any
+   reward-side fix: E5/E5a 0.044), power −25 %, heel height lower, foot tilt unchanged. This supports the
+   critic-side part of the hypothesis: an unsmoothed target lets the actor exploit sharp, noisy Q peaks.
+2. **But it does not fix posture.** Pose cost 0.88 ≈ E2 0.91 (FastSAC 0.22). The arms are held away from the
+   default as before; only the step-to-step target changes are smaller. Posture is a reward-side issue
+   (E5a), jerk partly a critic-side one (E4d); the two fixes are complementary, not alternatives.
+3. **It costs robustness and tracking heavily.** Push fall 0.53 → 0.70, push 1.0 0.42 → 0.68 (the worst
+   value of any off-policy run except E4b), vx error 0.35 → 0.43; only 1 of 2 seeds meets the threshold
+   (the other fails on vx error). CoT barely improves (0.83) because the robot also covers less distance.
+   Likely reason: σ = 0.2 in the target averages Q over ±0.2 action units (up to ~0.09 rad on legs), so
+   precise, sharp recovery steps are undervalued and the policy becomes conservative.
+4. **Decision (as planned):** E2 FastTD3 (authors' humanoid default 0.001) stays in the main table. E4d is
+   reported as a mechanism finding: the small smoothing in the official FastTD3 humanoid configs trades
+   smoothness for robustness, the same smoothness–robustness trade-off seen in E3 and E4a.
+5. **Prediction check** (written before the run): jerk towards 0.033–0.044 ✓ (0.041); pose cost and power
+   towards FastSAC: power partly ✓ (235 vs 211), pose ✗; "tracking and threshold slightly worse": worse than
+   predicted (push robustness not predicted).
+6. Caveats: 2 seeds, one value of σ (0.2, the classic TD3 value for actions in [−1, 1]); an intermediate value
+   (e.g. 0.05) might keep the robustness. Not planned unless asked.
 
 Report bug found and fixed 2026-12-10:
 - The first `eval_td3gait` report mixed the copied E5 evaluations into "FastTD3" (E2) seeds 0/1. They kept the
@@ -168,7 +206,7 @@ is practically off (original TD3: 0.2). Nothing smooths its critic along these d
 
 Tests:
 - done, reward side: E5a;
-- pending, critic side: E4d, FastTD3 with `--algorithm.smoothing_epsilon=0.2` (one flag, E2 reward);
+- done, critic side: E4d (smoothing 0.2): jerk −22 %, posture unchanged, much less push-robust;
 - optional: an arm-specific term (arm pose/action_rate) applied to all algorithms.
 
 ## Predictions written before the runs vs outcome

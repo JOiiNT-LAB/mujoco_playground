@@ -1,0 +1,311 @@
+\label{Sec:4}
+Our objective in this chapter is to explain how we made the comparison as controlled as possible. Everything except the learning algorithm is designed to be identical, and we state explicitly where something cannot be identical (for example the critic architecture, which is part of each method). Sections 4.1-4.3 describe the training details (implementations, matched settings, budget); Sections 4.4-4.5 describe how the trained policies are evaluated and compared.
+
+\subsection{Algorithms and implementations}
+
+As introduced in Chapter 2, we compare three model-free actor-critic RL algorithms: PPO (on-policy), and SAC and TD3 (off-policy) in their ``Fast'' variants for massively parallel simulation {[}cite Seo et al.~2025a, 2025b{]}.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{PPO:} we use the Brax PPO {[}cite{]} implementation that MuJoCo Playground provides for its humanoid joystick tasks (G1, T1), with its default hyperparameters, changing only the number of training steps and evaluations.
+\item
+  \textbf{FastSAC and FastTD3:} we use the JAX implementations from the RL-X framework {[}cite Bohlinger{]}, with their default hyperparameters, which follow Seo et al.~{[}cite{]}.
+\end{itemize}
+
+All hyperparameters are listed in Table 4.
+
+\textbf{Differences from the published setups.} Our setup follows the published recipes, with a few differences that come from the platform and from the goal of a shared comparison, rather than from tuning:
+
+\begin{itemize}
+\tightlist
+\item
+  \emph{Simulator and hardware:} MJX on a single RTX 5070, instead of IsaacLab/MJWarp on an RTX 4090. Fewer parallel environments and a smaller replay buffer (2048 steps per environment) fit in our GPU memory, which mainly reduces the data diversity of the off-policy methods.
+\item
+  \emph{Reward:} one shared, PPO-tuned reward (Section 3.4), instead of a short, algorithm-specific reward. This is intentional, as tuning the reward per algorithm would confound the comparison (studied separately in Section 5.x).
+\item
+  \emph{Action interface:} actions in \([-1, 1]\) scaled per joint for all algorithms (Section 3.3), while Seo et al.~scale the policy output to the joint limits {[}check{]}.
+\item
+  \emph{Hyperparameters:} RL-X's FastSAC follows the ``15 minutes'' recipe {[}Seo 2025b{]}, while its FastTD3 follows the original FastTD3 paper {[}Seo 2025a{]} (e.g.~weight decay 0.1 instead of 0.001, batch 32768 instead of 8192) {[}check{]}; we keep both as provided.
+\end{itemize}
+
+We expect these differences to affect absolute numbers (e.g.~training times) more than the ranking of the algorithms, which is the object of this study.
+
+\begin{longtable}[]{@{}llll@{}}
+\caption{Algorithm settings (defaults of each implementation unless marked \(^\dagger\)).}\tabularnewline
+\toprule
+\begin{minipage}[b]{0.22\columnwidth}\raggedright
+\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+PPO (Brax)\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+FastSAC (RL-X)\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+FastTD3 (RL-X)\strut
+\end{minipage}\tabularnewline
+\midrule
+\endfirsthead
+\toprule
+\begin{minipage}[b]{0.22\columnwidth}\raggedright
+\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+PPO (Brax)\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+FastSAC (RL-X)\strut
+\end{minipage} & \begin{minipage}[b]{0.22\columnwidth}\raggedright
+FastTD3 (RL-X)\strut
+\end{minipage}\tabularnewline
+\midrule
+\endhead
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Parallel environments\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+8192\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+1024\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+1024\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Data per update\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+8192 \(\times\) 20-step rollout\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+replay buffer 2.1M (2048 per env \(^\dagger\))\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+replay buffer 2.1M (2048 per env \(^\dagger\), default 10240)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Batch / minibatch\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+32 minibatches \(\times\) 4 epochs\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+8192\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+32768\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Updates per 1024 new transitions\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde0.8\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+8 critic, 2 actor\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+2 critic, 1 actor\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Reuse of each transition\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde4\(\times\)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde64\(\times\)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde64\(\times\)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Actor\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+MLP 512-256-128, tanh-Gaussian, state-dependent \(\sigma\)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+MLP 512-256-128, tanh-Gaussian, \(\log\sigma \in [-5, 0]\)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+MLP 512-256-128, deterministic (tanh)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Critic\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+V: MLP 512-256-128\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+2 \(\times\) Q, C51 101 atoms in \([-20, 20]\), 768-384-192, LayerNorm, average of the two\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+2 \(\times\) Q, C51 101 atoms in \([-10, 10]\), 1024-512-256, minimum of the two (clipped double-Q)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Optimizer\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+Adam, lr 3e-4, grad. clip 1.0\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+AdamW, lr 3e-4, wd 0.001, \(\beta_2\) 0.95\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+AdamW, lr 3e-4, wd 0.1\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Discount \(\gamma\)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+0.97\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+0.97\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+0.97\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Other\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+clip 0.2, GAE \(\lambda\) 0.95, entropy coef. 0.005\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\(\tau\) 0.125, \(\alpha_0\) 0.001 (auto), target entropy 0\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\(\tau\) 0.1, exploration \(\sigma\) \textasciitilde{} U(0.001, 0.4) per env, target smoothing \(\sigma\) 0.001 (clip 0.5)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Observation normalisation\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+yes\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+yes\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+yes\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Throughput (one RTX 5070)\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde30k steps/s\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde13.5k steps/s\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde11k steps/s\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.22\columnwidth}\raggedright
+Env steps in 3 h\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde330M\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde145M\strut
+\end{minipage} & \begin{minipage}[t]{0.22\columnwidth}\raggedright
+\textasciitilde115M\strut
+\end{minipage}\tabularnewline
+\bottomrule
+\end{longtable}
+
+\(^\dagger\) The replay buffer is set to 2048 transitions per environment for both off-policy methods, limited by our own GPU memory.
+
+\subsection{Fair comparison choices}
+
+Table 5 lists what we kept identical across algorithms, and the differences that remain.
+
+\begin{longtable}[]{@{}ll@{}}
+\caption{Matched and unmatched elements across algorithms.}\tabularnewline
+\toprule
+\begin{minipage}[b]{0.47\columnwidth}\raggedright
+Matched (identical for all algorithms)\strut
+\end{minipage} & \begin{minipage}[b]{0.47\columnwidth}\raggedright
+Not matched (stated as limitations)\strut
+\end{minipage}\tabularnewline
+\midrule
+\endfirsthead
+\toprule
+\begin{minipage}[b]{0.47\columnwidth}\raggedright
+Matched (identical for all algorithms)\strut
+\end{minipage} & \begin{minipage}[b]{0.47\columnwidth}\raggedright
+Not matched (stated as limitations)\strut
+\end{minipage}\tabularnewline
+\midrule
+\endhead
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+environment, reward config and Brax episode wrapper (auto-reset, 20 s limit)\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+hyperparameters: each method's published defaults, none tuned by us on the H2\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+simulator backend (MJX, JAX) and GPU (one RTX 5070, one job at a time)\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+critic architecture (part of each method)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+observations, asymmetric actor-critic inputs\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+number of parallel environments (8192 vs 1024, each method's default)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+action interface, including the clip to \([-1, 1]\)\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+replay buffer 2048/env (GPU memory limit)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+actor network size 512-256-128, observation normalization\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+handling of time-outs (see below)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+discount 0.97\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+PPO-only penalty curriculum (Section 5.1)\strut
+\end{minipage}\tabularnewline
+\begin{minipage}[t]{0.47\columnwidth}\raggedright
+wall-clock budget, checkpoint schedule, evaluation\strut
+\end{minipage} & \begin{minipage}[t]{0.47\columnwidth}\raggedright
+frameworks (Brax vs RL-X)\strut
+\end{minipage}\tabularnewline
+\bottomrule
+\end{longtable}
+
+\textbf{Action interface.} To match the action interface:
+
+\begin{itemize}
+\tightlist
+\item
+  We changed the declared action bounds of the RL-X H2 adapter to \([-1, 1]\), so that all three algorithms act through the same interface;
+\item
+  The MuJoCo (CPU) adapter used for evaluation was also matched to clip actions at \([-1, 1]\).
+\item
+  The original setup of Seo et al.~{[}cite{]}, with bounds at the joint limits, is a possible ablation that was not tested.
+\end{itemize}
+
+\textbf{Time-outs.} Episodes that reach the 20 s limit are truncated, not failed. Brax PPO excludes these steps from bootstrapping, while RL-X bootstraps them from the first state of the next episode; this affects at most 0.1 \% of the transitions and, if anything, handicaps the off-policy methods {[}cite Sabatini 2026, check{]}.
+
+\textbf{Baseline choice for PPO.} We use Brax PPO with Playground's tuned settings as the PPO baseline, instead of RL-X's own PPO, which failed on our reward through a collapse of its exploration noise (Section 3.4; details in Appendix A.3). Using the weaker PPO implementation would have favoured the off-policy methods; with the stronger one, the comparison is again conservative for them.
+
+\subsection{Training budget and wall-clock efficiency}
+
+All algorithms are trained for the same \textbf{wall-clock time of 3 h}, measured from training launch (including JIT compilation), on the same GPU with nothing else running. We chose 3 h empirically, as it proved to be enough time for all algorithms to reach a reliably walking policy. Wall-clock time is the main comparison axis, because massively parallel simulation has made environment steps cheap, so a user mostly cares about GPU time rather than transitions. We also report metrics against the environment steps, so that results can be read both per unit of time (\textbf{wall-clock efficiency}) and per transition (\textbf{sample efficiency}). Off-policy methods are expected to be more sample-efficient by construction, since they reuse each transition many times, so a sample-efficiency comparison is less informative here. However, in a setting such as RL on real hardware, this priority would be reversed since every interaction costs time and safety risk.
+
+Training snapshots of policies are saved during each run, with a frequency set by each framework:
+
+\begin{itemize}
+\tightlist
+\item
+  Brax (PPO) saves checkpoints natively at a fixed step interval, every \textasciitilde10M steps (\textasciitilde5.5 min).
+\item
+  RL-X (FastSAC, FastTD3) overwrites a single model file, so an external script copies it every 10 min.
+\item
+  The \textbf{final policy} evaluated at 3 h is the last snapshot at or before 180 min (Appendix A.3).
+\end{itemize}
+
+\subsection{Evaluation protocol}
+
+Training returns, often used in the literature to compare policies {[}cite{]}, are not comparable across algorithm implementations or reward variants, as they sum differently weighted terms, include each algorithm's own exploration noise, and are logged from different episodes in Brax and RL-X (Appendix A.4). We therefore evaluate every saved policy separately:
+
+\begin{itemize}
+\tightlist
+\item
+  in the native MuJoCo simulator (CPU) instead of MJX, which also serves as a first sim-to-sim transfer test;
+\item
+  with the \textbf{deterministic} policies (mean action), as it would be deployed;
+\item
+  on \textbf{identical seeded episodes}: the same initial states, commands and push times/directions for every policy.
+\end{itemize}
+
+\textbf{Conditions and number of episodes.} Policies are evaluated without pushes, with the training pushes, both again with observation noise and random start states (``noisy''), and in a push sweep with fixed push speeds of 0.5-2.5 m/s every 5-10 s (Table A.3). Training snapshots are evaluated on 50 episodes per condition, final policies on 100 episodes per condition, which gives a standard error of the fall rate of at most 5 percentage points (Appendix A.4).
+
+\textbf{Seeds.} Each configuration of the main comparison is trained with 3 seeds (ablations with 2 seeds are marked in the tables). We report the mean over seeds and the range.
+
+\subsection{Evaluation criteria and metrics}
+
+In humanoid RL a single number typically cannot capture a good walking policy, so we compare the algorithms along five criteria, each answering one question about the trained policies (metric definitions in Table A.4). The first criterion evaluates the training process of the policy, while the other four consider the final policy at the end of the 3 h budget.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Learning efficiency:} how fast does each algorithm reach a robust and usable walking policy? We choose as main metric the \emph{time to threshold}: the first policy snapshot that walks reliably (fall rate \(\leq\) 5 \% and rms \(v_x\) error \(\leq\) 0.35 m/s, no pushes, empirically chosen), reported in minutes (primary, wall-clock time) and environment steps (secondary, sample efficiency). It is complemented by learning curves of the deterministic snapshot evaluations (survival and tracking error vs time and vs steps) and by the training-log curves of the velocity-tracking reward and episode length. Both the tracking reward and episode length do not depend on the reward weights or total sum, so their curves can be compared across reward variants (note: tracking reward is recorded with exploration noise and is therefore only indicative).
+\item
+  \textbf{Task performance:} how well does the final policy do the task it was trained for? Fall rate (an episode counts as a fall if it terminates or the pelvis drops below half its initial height) and velocity-tracking errors without pushes, with and without observation noise.
+\item
+  \textbf{Robustness:} how well does it reject disturbances? Fall rate with training pushes, and the push sweep, which shows how the fall rate grows with the push speed and where each policy breaks.
+\item
+  \textbf{Motion quality and effort:} would the policy be suitable for hardware? Mean mechanical power, cost of transport, joint-target change per step (``jerk'', a proxy for actuator stress and vibration) and posture cost (the pose term of the reward, from the training logs).
+\item
+  \textbf{Gait and feet (secondary):} heel and toe height and foot tilt, which detect foot behaviour that is unsafe on hardware (heel kicking, landing on the foot edge).
+\end{enumerate}
+
+These quantitative criteria are complemented by a \textbf{qualitative} comparison from videos rendered on predefined walking courses: \emph{walk}, \emph{walk with pushes}, and \emph{stand with pushes}. All policies run on identical commands and pushes, so that differences in gait (e.g.~arm swing, foot placement) can be seen side by side.

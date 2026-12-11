@@ -1,0 +1,14 @@
+{
+  "gait_frequency": [1.0, 1.5],
+  "freeze_phase_at_zero_command": true,
+  "reward_config.stance_ratio": 0.55,
+  "reward_config.max_foot_height": 0.15,
+  "reward_config.min_feet_distance": 0.16,
+  "reward_config.scales.feet_orientation": -1.0,
+  "reward_config.scales.feet_distance": -10.0,
+  "reward_config.scales.action_rate": -0.02,
+  "reward_config.scales.dof_acc": -1e-6,
+  "reward_config.scales.energy": -0.0005,
+  "push_config.magnitude_range": [0.1, 2.0],
+  "lin_vel_x": [-1.0, 1.5]
+}
